@@ -1,0 +1,596 @@
+package com.acornhop.entity;
+
+import com.acornhop.core.InputState;
+import com.acornhop.gfx.PixelSprite;
+import com.acornhop.gfx.SpriteBank;
+import com.acornhop.world.TileMap;
+import com.acornhop.world.TileType;
+
+import java.awt.Graphics2D;
+import java.util.List;
+
+/**
+ * Playable cozy woodland hero (Pip the Fox or Bramble the Frog).
+ * Supports classic 2D Mario game-feel PLUS riding any tamed ally for unique abilities:
+ *   - Riding Hopper Beetle  -> Double Jump!
+ *   - Riding Winged Beetle  -> Free Flight!
+ *   - Riding Water Spider   -> Walk & Skate across Water!
+ */
+public final class Player extends Entity {
+
+    public enum ActionState {
+        IDLE, RUN, JUMP, FALL
+    }
+
+    public record UpdateEvents(
+        boolean jumped,
+        boolean doubleJumped,
+        boolean flyingFlap,
+        boolean landed,
+        boolean slammedGround,
+        TileType shatteredTile,
+        double shatterX,
+        double shatterY,
+        boolean skatingOnWater,
+        boolean fellInWater,
+        boolean touchedHazard,
+        Critter.MountTickEvent mountEvent
+    ) {}
+
+    // Physics tuning constants (pixels & seconds)
+    private static final double MAX_RUN_SPEED = 108.0;
+    private static final double WATER_SKATE_SPEED = 132.0;
+    private static final double FLIGHT_SPEED = 122.0;
+    private static final double GROUND_ACCEL = 940.0;
+    private static final double AIR_ACCEL = 660.0;
+    private static final double GROUND_FRICTION = 880.0;
+    private static final double AIR_DRAG = 180.0;
+
+    private static final double GRAVITY = 610.0;
+    private static final double FALL_GRAVITY_MULT = 1.22;
+    private static final double JUMP_CUT_GRAVITY_MULT = 2.15;
+    private static final double MAX_FALL_SPEED = 290.0;
+
+    private static final double JUMP_VELOCITY = -248.0;
+    private static final double DOUBLE_JUMP_VELOCITY = -258.0;
+    private static final double STOMP_BOUNCE_VELOCITY = -205.0;
+    private static final double SLAM_SPEED = 390.0;
+    private static final double SLAM_STARTUP_DURATION = 0.055;
+    private static final double SLAM_SHATTER_REBOUND = -135.0;
+
+    private static final double COYOTE_DURATION = 0.105;
+    private static final double JUMP_BUFFER_DURATION = 0.115;
+
+    private boolean facingLeft;
+    private boolean onGround;
+    private boolean onWaterSurface;
+    private double coyoteTimer;
+    private double jumpBufferTimer;
+    private double invulnTimer;
+
+    private Critter mountedAlly;
+    private int airJumpsRemaining;
+    private double flightParticleTimer;
+
+    private boolean groundSlamming;
+    private double slamStartupTimer;
+    private boolean dismountHopping;
+
+    private ActionState actionState = ActionState.IDLE;
+    private double animTime;
+    private double squashX = 1.0;
+    private double squashY = 1.0;
+
+    private int hearts = 3;
+    private final int maxHearts = 3;
+
+    public Player(double x, double y) {
+        super(x, y, 10, 13);
+    }
+
+    public void mount(Critter ally) {
+        if (mountedAlly != null) {
+            mountedAlly.setMounted(false);
+        }
+        this.mountedAlly = ally;
+        if (ally != null) {
+            ally.setMounted(true);
+            this.airJumpsRemaining = (ally.getVariant() == Critter.Variant.HOPPER) ? 1 : 0;
+            this.vy = Math.min(this.vy, -95.0);
+            this.squashX = 0.82;
+            this.squashY = 1.20;
+        }
+    }
+
+    /**
+     * Dismounts the current ally with an optional hop, returning the former mount.
+     * Hopping off a jumping ally (HOPPER) launches the hero forward in its facing direction
+     * for a crisp extra half-jump arc!
+     */
+    public Critter dismount(boolean hopUp) {
+        Critter prev = mountedAlly;
+        if (prev != null) {
+            prev.setMounted(false);
+            mountedAlly = null;
+            airJumpsRemaining = 0;
+            onWaterSurface = false;
+            if (hopUp) {
+                if (prev.getVariant() == Critter.Variant.HOPPER) {
+                    double dir = facingLeft ? -1.0 : 1.0;
+                    vy = -176.0; // ~50% of full jump height
+                    vx = dir * Math.max(106.0, Math.abs(vx)); // ~half-jump forward reach in facing direction
+                    dismountHopping = true;
+                    squashX = 0.78;
+                    squashY = 1.26;
+                } else {
+                    vy = -140.0;
+                    dismountHopping = false;
+                    squashX = 0.84;
+                    squashY = 1.18;
+                }
+                onGround = false;
+            }
+        }
+        return prev;
+    }
+
+    public boolean isMounted() { return mountedAlly != null && mountedAlly.isActive(); }
+    public Critter getMountedAlly() { return isMounted() ? mountedAlly : null; }
+
+    public Critter.Variant getMountVariant() {
+        return isMounted() ? mountedAlly.getVariant() : null;
+    }
+
+    public boolean canWalkOnWater() {
+        return getMountVariant() == Critter.Variant.WATER_STRIDER;
+    }
+
+    public void respawnAt(double spawnX, double spawnY) {
+        dismount(false);
+        this.x = spawnX;
+        this.y = spawnY;
+        this.vx = 0;
+        this.vy = 0;
+        this.onGround = false;
+        this.onWaterSurface = false;
+        this.coyoteTimer = 0;
+        this.jumpBufferTimer = 0;
+        this.groundSlamming = false;
+        this.slamStartupTimer = 0;
+        this.invulnTimer = 1.1;
+        this.squashX = 1.0;
+        this.squashY = 1.0;
+    }
+
+    public void resetHearts() {
+        this.hearts = maxHearts;
+    }
+
+    public UpdateEvents update(double dt, InputState input, TileMap map) {
+        return update(dt, input, map, List.of());
+    }
+
+    public UpdateEvents update(double dt, InputState input, TileMap map, List<SkyCloud> clouds) {
+        animTime += dt;
+        if (invulnTimer > 0) {
+            invulnTimer = Math.max(0, invulnTimer - dt);
+        }
+
+        // Clean up mount if it was deactivated externally
+        if (mountedAlly != null && !mountedAlly.isActive()) {
+            mountedAlly = null;
+            airJumpsRemaining = 0;
+        }
+
+        squashX += (1.0 - squashX) * Math.min(1.0, dt * 14.0);
+        squashY += (1.0 - squashY) * Math.min(1.0, dt * 14.0);
+
+        Critter.Variant mountKind = getMountVariant();
+        boolean isFlyingMount = mountKind == Critter.Variant.FLYER;
+        boolean isWaterMount = mountKind == Critter.Variant.WATER_STRIDER;
+        boolean isDoubleJumpMount = mountKind == Critter.Variant.HOPPER;
+
+        // 1. Mid-air Ground Slam trigger (press Down right after jumping!)
+        if (!isFlyingMount && !onGround && !groundSlamming && input.isDownJustPressed()) {
+            groundSlamming = true;
+            slamStartupTimer = SLAM_STARTUP_DURATION;
+            vx = 0;
+            vy = -24.0;
+            squashX = 1.26;
+            squashY = 0.76;
+        }
+        if (isFlyingMount) {
+            groundSlamming = false;
+            slamStartupTimer = 0;
+        }
+
+        // 2. Horizontal input (locked straight downward during Ground Slam)
+        int moveDir = 0;
+        if (!groundSlamming) {
+            if (input.isLeftHeld()) moveDir -= 1;
+            if (input.isRightHeld()) moveDir += 1;
+        }
+
+        double maxSpeed = isFlyingMount
+            ? FLIGHT_SPEED
+            : (isWaterMount && onWaterSurface ? WATER_SKATE_SPEED : MAX_RUN_SPEED);
+
+        if (groundSlamming) {
+            vx = 0;
+        } else if (moveDir != 0) {
+            facingLeft = moveDir < 0;
+            double accel = (onGround || isFlyingMount) ? GROUND_ACCEL : AIR_ACCEL;
+            vx += moveDir * accel * dt;
+            vx = Math.max(-maxSpeed, Math.min(maxSpeed, vx));
+        } else {
+            double decel = onGround ? (onWaterSurface ? GROUND_FRICTION * 0.45 : GROUND_FRICTION) : (isFlyingMount ? 420.0 : AIR_DRAG);
+            if (Math.abs(vx) <= decel * dt) {
+                vx = 0;
+            } else {
+                vx -= Math.signum(vx) * decel * dt;
+            }
+        }
+
+        // 3. Vertical movement: Ground Slam, Free Flight, or Jump + Double Jump
+        boolean jumped = false;
+        boolean doubleJumped = false;
+        boolean flyingFlap = false;
+
+        if (groundSlamming) {
+            if (slamStartupTimer > 0) {
+                slamStartupTimer = Math.max(0, slamStartupTimer - dt);
+                vy = 0;
+            } else {
+                vy = SLAM_SPEED;
+                squashX = 0.72;
+                squashY = 1.34;
+            }
+        } else if (isFlyingMount) {
+            if (input.isJumpHeld()) {
+                vy = Math.max(-124.0, vy - 560.0 * dt);
+                flightParticleTimer += dt;
+                if (flightParticleTimer >= 0.09) {
+                    flightParticleTimer = 0;
+                    flyingFlap = true;
+                }
+            } else if (input.isDownHeld()) {
+                vy = Math.min(130.0, vy + 460.0 * dt);
+            } else {
+                double targetHoverVy = 22.0;
+                vy += (targetHoverVy - vy) * Math.min(1.0, dt * 6.5);
+            }
+            onGround = false;
+        } else {
+            if (onGround) {
+                coyoteTimer = COYOTE_DURATION;
+                if (isDoubleJumpMount) {
+                    airJumpsRemaining = 1;
+                }
+            } else {
+                coyoteTimer = Math.max(0, coyoteTimer - dt);
+            }
+
+            if (input.isJumpJustPressed()) {
+                jumpBufferTimer = JUMP_BUFFER_DURATION;
+            } else {
+                jumpBufferTimer = Math.max(0, jumpBufferTimer - dt);
+            }
+
+            if (jumpBufferTimer > 0 && coyoteTimer > 0) {
+                vy = JUMP_VELOCITY;
+                onGround = false;
+                onWaterSurface = false;
+                coyoteTimer = 0;
+                jumpBufferTimer = 0;
+                squashX = 0.78;
+                squashY = 1.24;
+                jumped = true;
+            } else if (input.isJumpJustPressed() && !onGround && isDoubleJumpMount && airJumpsRemaining > 0) {
+                vy = DOUBLE_JUMP_VELOCITY;
+                airJumpsRemaining--;
+                jumpBufferTimer = 0;
+                squashX = 0.74;
+                squashY = 1.28;
+                doubleJumped = true;
+            }
+
+            if (vy >= 0 || onGround) {
+                dismountHopping = false;
+            }
+            double gravityMult = 1.0;
+            if (vy > 0) {
+                gravityMult = FALL_GRAVITY_MULT;
+            } else if (vy < 0 && !input.isJumpHeld() && !dismountHopping) {
+                gravityMult = JUMP_CUT_GRAVITY_MULT;
+            }
+            vy = Math.min(MAX_FALL_SPEED, vy + GRAVITY * gravityMult * dt);
+        }
+
+        // 4. Axis-separated collision
+        moveHorizontal(dt, map);
+
+        boolean wasOnGround = onGround;
+        VerticalResult vRes = moveVertical(dt, map, clouds, isWaterMount);
+        boolean landed = !wasOnGround && onGround && !vRes.slammed;
+        if (landed) {
+            squashX = 1.24;
+            squashY = 0.78;
+        }
+
+        // Keep mounted ally synced directly underneath the hero & drain riding stamina
+        Critter.MountTickEvent mountEvent = Critter.MountTickEvent.NONE;
+        if (mountedAlly != null) {
+            mountEvent = mountedAlly.syncWithRider(getCenterX(), y + height, facingLeft, dt);
+            if (mountEvent == Critter.MountTickEvent.ALLY_COLLAPSED) {
+                mountedAlly = null;
+                airJumpsRemaining = 0;
+                onWaterSurface = false;
+                vy = Math.min(vy, -135.0);
+                onGround = false;
+            }
+        }
+
+        // 5. Water & Elemental Hazard check (Fire, Magma, Burning Bush)
+        boolean fellInWater = false;
+        boolean touchedHazard = false;
+        int centerCol = (int) Math.floor(getCenterX() / TileMap.TILE_SIZE);
+        int midRow = (int) Math.floor(getCenterY() / TileMap.TILE_SIZE);
+        int footRow = (int) Math.floor((y + height - 2) / TileMap.TILE_SIZE);
+        if (!isWaterMount && map.isWaterAt(centerCol, footRow)) {
+            fellInWater = true;
+        }
+        if (map.isHazardAt(centerCol, midRow) || map.isHazardAt(centerCol, footRow)) {
+            touchedHazard = true;
+        }
+
+        // 6. Animation state
+        if (!onGround) {
+            actionState = vy < 0 ? ActionState.JUMP : ActionState.FALL;
+        } else if (Math.abs(vx) > 8.0) {
+            actionState = ActionState.RUN;
+        } else {
+            actionState = ActionState.IDLE;
+        }
+
+        boolean skating = isWaterMount && onWaterSurface && Math.abs(vx) > 15.0;
+        return new UpdateEvents(
+            jumped,
+            doubleJumped,
+            flyingFlap,
+            landed,
+            vRes.slammed,
+            vRes.shatteredTile,
+            vRes.shatterX,
+            vRes.shatterY,
+            skating,
+            fellInWater,
+            touchedHazard,
+            mountEvent
+        );
+    }
+
+    private void moveHorizontal(double dt, TileMap map) {
+        x += vx * dt;
+        int topRow = (int) Math.floor((y + 1) / TileMap.TILE_SIZE);
+        int bottomRow = (int) Math.floor((y + height - 1) / TileMap.TILE_SIZE);
+
+        if (vx > 0) {
+            int rightCol = (int) Math.floor((x + width) / TileMap.TILE_SIZE);
+            for (int r = topRow; r <= bottomRow; r++) {
+                if (map.isSolidAt(rightCol, r)) {
+                    x = rightCol * TileMap.TILE_SIZE - width - 0.001;
+                    vx = 0;
+                    break;
+                }
+            }
+        } else if (vx < 0) {
+            int leftCol = (int) Math.floor(x / TileMap.TILE_SIZE);
+            for (int r = topRow; r <= bottomRow; r++) {
+                if (map.isSolidAt(leftCol, r)) {
+                    x = (leftCol + 1) * TileMap.TILE_SIZE + 0.001;
+                    vx = 0;
+                    break;
+                }
+            }
+        }
+    }
+
+    private record VerticalResult(
+        boolean slammed,
+        TileType shatteredTile,
+        double shatterX,
+        double shatterY
+    ) {
+        static final VerticalResult NONE = new VerticalResult(false, null, 0, 0);
+    }
+
+    private VerticalResult moveVertical(double dt, TileMap map, List<SkyCloud> clouds, boolean waterWalker) {
+        double prevBottom = y + height;
+        y += vy * dt;
+        onGround = false;
+        onWaterSurface = false;
+
+        int leftCol = (int) Math.floor((x + 1) / TileMap.TILE_SIZE);
+        int rightCol = (int) Math.floor((x + width - 1) / TileMap.TILE_SIZE);
+
+        if (vy >= 0) {
+            int bottomRow = (int) Math.floor((y + height) / TileMap.TILE_SIZE);
+            for (int c = leftCol; c <= rightCol; c++) {
+                TileType tile = map.getTile(c, bottomRow);
+                double tileTop = bottomRow * TileMap.TILE_SIZE;
+
+                boolean hitsSolid = tile.isSolid();
+                boolean hitsOneWay = tile.isOneWay() && prevBottom <= tileTop + 3.0;
+                boolean hitsWaterWalk = waterWalker && tile.isWater() && !map.isWaterAt(c, bottomRow - 1)
+                    && prevBottom <= tileTop + 6.0;
+
+                if (hitsSolid || hitsOneWay || hitsWaterWalk) {
+                    y = hitsWaterWalk ? (tileTop + 2.0 - height) : (tileTop - height);
+
+                    // Ground Slam impact: shatter any STONE bricks or frozen ICE blocks directly underneath!
+                    if (groundSlamming) {
+                        groundSlamming = false;
+                        TileType brokenType = null;
+                        double breakX = getCenterX();
+                        double breakY = bottomRow * TileMap.TILE_SIZE + 8;
+                        for (int sc = leftCol; sc <= rightCol; sc++) {
+                            TileType shattered = map.shatterBySlam(sc, bottomRow);
+                            if (shattered != null) {
+                                brokenType = shattered;
+                                breakX = sc * TileMap.TILE_SIZE + 8;
+                            }
+                        }
+                        if (brokenType != null) {
+                            vy = SLAM_SHATTER_REBOUND;
+                            onGround = false;
+                            squashX = 1.34;
+                            squashY = 0.68;
+                            return new VerticalResult(true, brokenType, breakX, breakY);
+                        }
+                        vy = 0;
+                        onGround = true;
+                        onWaterSurface = hitsWaterWalk;
+                        squashX = 1.38;
+                        squashY = 0.65;
+                        return new VerticalResult(true, null, 0, 0);
+                    }
+
+                    vy = 0;
+                    onGround = true;
+                    onWaterSurface = hitsWaterWalk;
+                    break;
+                }
+            }
+
+            // One-way landing on vine-wrapped Sky Clouds!
+            if (!onGround && clouds != null) {
+                for (SkyCloud cloud : clouds) {
+                    if (!cloud.isSolidPlatform()) {
+                        continue;
+                    }
+                    boolean overlapX = (x + width - 1) > cloud.getX() && (x + 1) < (cloud.getX() + cloud.getWidth());
+                    double cloudTop = cloud.getY();
+                    if (overlapX && prevBottom <= cloudTop + 5.0 && (y + height) >= cloudTop) {
+                        y = cloudTop - height;
+                        vy = 0;
+                        onGround = true;
+                        if (groundSlamming) {
+                            groundSlamming = false;
+                            squashX = 1.32;
+                            squashY = 0.72;
+                            return new VerticalResult(true, null, 0, 0);
+                        }
+                        break;
+                    }
+                }
+            }
+        } else {
+            int topRow = (int) Math.floor(y / TileMap.TILE_SIZE);
+            for (int c = leftCol; c <= rightCol; c++) {
+                if (map.isSolidAt(c, topRow)) {
+                    y = (topRow + 1) * TileMap.TILE_SIZE + 0.001;
+                    vy = 0;
+                    break;
+                }
+            }
+        }
+        return VerticalResult.NONE;
+    }
+
+    public void bounceOffCritter() {
+        groundSlamming = false;
+        vy = STOMP_BOUNCE_VELOCITY;
+        onGround = false;
+        if (getMountVariant() == Critter.Variant.HOPPER) {
+            airJumpsRemaining = 1;
+        }
+        squashX = 0.80;
+        squashY = 1.22;
+    }
+
+    /** Returns true if damage was applied (not currently invulnerable). */
+    public boolean takeCozyBump(double fromCenterX) {
+        if (invulnTimer > 0) {
+            return false;
+        }
+        hearts = Math.max(0, hearts - 1);
+        invulnTimer = 1.35;
+        vy = -155.0;
+        vx = (getCenterX() < fromCenterX) ? -90.0 : 90.0;
+        onGround = false;
+        squashX = 1.20;
+        squashY = 0.82;
+        return true;
+    }
+
+    public boolean isFallingOn(Entity target) {
+        return vy > 0 && (y + height - vy * 0.03) <= target.getY() + target.getHeight() * 0.65;
+    }
+
+    public void render(Graphics2D g, SpriteBank allSprites, SpriteBank.HeroSprites heroSprites, int camX, int camY) {
+        if (invulnTimer > 0 && ((int) (invulnTimer * 16) % 2 == 0)) {
+            return;
+        }
+
+        // Draw mounted ally snugly beneath the hero first!
+        int riderLift = 0;
+        if (isMounted()) {
+            mountedAlly.render(g, allSprites, camX, camY);
+            riderLift = 7;
+        }
+
+        PixelSprite frame = isMounted()
+            ? (Math.abs(vx) > 10 ? heroSprites.jump() : heroSprites.idle0())
+            : switch (actionState) {
+                case IDLE -> ((int) (animTime * 2.2) % 2 == 0) ? heroSprites.idle0() : heroSprites.idle1();
+                case RUN -> ((int) (animTime * 10.0) % 2 == 0) ? heroSprites.run0() : heroSprites.run1();
+                case JUMP -> heroSprites.jump();
+                case FALL -> heroSprites.fall();
+            };
+
+        int drawW = (int) Math.round(frame.width() * squashX);
+        int drawH = (int) Math.round(frame.height() * squashY);
+
+        int footX = (int) Math.round(x + width * 0.5) - camX;
+        int footY = (int) Math.round(y + height) - camY - riderLift;
+        int drawX = footX - drawW / 2;
+        int drawY = footY - drawH;
+
+        g.drawImage(frame.image(facingLeft), drawX, drawY, drawW, drawH, null);
+    }
+
+    public void triggerCastJuice() {
+        squashX = 1.18;
+        squashY = 0.88;
+    }
+
+    /** Revives the hero right where a sacrificing tamed ally stood, without consuming a heart! */
+    public void reviveAtAlly(double allyX, double allyY) {
+        dismount(false);
+        this.x = allyX + 2;
+        this.y = allyY - 2;
+        this.vx = 0;
+        this.vy = -175.0;
+        this.onGround = false;
+        this.onWaterSurface = false;
+        this.coyoteTimer = 0;
+        this.jumpBufferTimer = 0;
+        this.groundSlamming = false;
+        this.slamStartupTimer = 0;
+        this.invulnTimer = 1.6;
+        this.squashX = 0.76;
+        this.squashY = 1.28;
+    }
+
+    public boolean isInvulnerable() { return invulnTimer > 0; }
+    public void loseOneHeart() { hearts = Math.max(0, hearts - 1); }
+
+    public int getHearts() { return hearts; }
+    public int getMaxHearts() { return maxHearts; }
+    public boolean isOnGround() { return onGround; }
+    public boolean isGroundSlamming() { return groundSlamming; }
+    public boolean isOnWaterSurface() { return onWaterSurface; }
+    public boolean isFacingLeft() { return facingLeft; }
+    public double getVx() { return vx; }
+    public double getVy() { return vy; }
+}
