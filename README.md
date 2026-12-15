@@ -67,7 +67,7 @@ Every Taming Orb deals 1 taming heart (3 orbs to tame a wild foe). Allies wait b
   - **Hopper Beetle (`B`) — Double Jump & Dismount Boost:** Grants an extra mid-air spring jump, and hopping off (`V`) launches you forward in your facing direction for an extra half-jump!
   - **Winged Beetle (`W`) — Free Flight:** Hold `Space`/`W` to soar across wide gaps and treetops (`S`/`Down` to descend)!
   - **Water Spider (`U`) — Water Walk:** Glide and skate smoothly right across sparkling lagoon water (`~`) in **Stage 1-3 Lilypad Lagoon**!
-- **Riding Stamina (3s) & Cool-Off:** Riding an ally drains its **3-second stamina bar** (green → gold → flashing coral). Staying mounted past 0 stamina drains **1 Ally HP** (out of 3) every 3 seconds until the ally collapses! Hop off (`V`) to let your ally cool off and recover stamina safely.
+- **Riding Stamina (5s) & Cool-Off:** Riding an ally drains its **5-second stamina bar** (green → gold → flashing coral). Staying mounted past 0 stamina drains **1 Ally HP** (out of 3) every 5 seconds until the ally collapses! Hop off (`V`) to let your ally cool off and recover stamina safely.
 - **Battle Assist:** Unmounted allies automatically charge, leap, or swoop into nearby wild foes to defeat them for you — and carry over between stages!
 - **Ally-Sacrifice Revive (Fox & Frog):** If your hero would take a lethal hit, fall in water, or drop into a pit, you **revive right in the place of one of your active allies** without losing any hearts. Only when you have **no allies left** does damage consume your hearts!
 

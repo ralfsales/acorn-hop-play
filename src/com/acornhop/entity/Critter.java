@@ -52,8 +52,8 @@ public final class Critter extends Entity {
     public static final int MAX_TAME_POINTS = 3;
     public static final int MAX_WILD_HP = 2;
     public static final int MAX_ALLY_HP = 3;
-    public static final double MAX_MOUNT_STAMINA = 3.0;
-    public static final double STAMINA_REGEN_RATE = 1.5; // Full cool-off in 2.0s while dismounted
+    public static final double MAX_MOUNT_STAMINA = 5.0;
+    public static final double STAMINA_REGEN_RATE = 2.0; // Full cool-off in 2.5s while dismounted
 
     private static final double WILD_WALK_SPEED = 28.0;
     private static final double WILD_FLY_SPEED = 32.0;
@@ -238,8 +238,8 @@ public final class Critter extends Entity {
     }
 
     /**
-     * Synchronizes this mount's position beneath the riding hero and drains riding stamina (3.0s).
-     * Staying mounted after stamina hits 0 consumes 1 Ally HP every 3 seconds until the ally collapses!
+     * Synchronizes this mount's position beneath the riding hero and drains riding stamina (5.0s).
+     * Staying mounted after stamina hits 0 consumes 1 Ally HP every 5 seconds until the ally collapses!
      */
     public MountTickEvent syncWithRider(double riderCenterX, double riderBottomY, boolean riderFacingLeft, double dt) {
         this.animTime += dt;
@@ -250,7 +250,7 @@ public final class Critter extends Entity {
         this.movingLeft = riderFacingLeft;
 
         stamina -= dt;
-        if (stamina <= 0.75 && stamina > 0 && !lowStaminaWarned) {
+        if (stamina <= 1.25 && stamina > 0 && !lowStaminaWarned) {
             lowStaminaWarned = true;
             return MountTickEvent.LOW_STAMINA_WARN;
         }
@@ -264,7 +264,7 @@ public final class Critter extends Entity {
                 active = false;
                 return MountTickEvent.ALLY_COLLAPSED;
             }
-            // Start the next 3-second cycle if the rider still stays on top
+            // Start the next 5-second cycle if the rider still stays on top
             stamina = MAX_MOUNT_STAMINA;
             return MountTickEvent.HP_DRAINED;
         }
@@ -327,7 +327,7 @@ public final class Critter extends Entity {
             // Cool off & recover stamina while not being ridden!
             if (stamina < MAX_MOUNT_STAMINA) {
                 stamina = Math.min(MAX_MOUNT_STAMINA, stamina + STAMINA_REGEN_RATE * dt);
-                if (stamina > 0.85) {
+                if (stamina > 1.4) {
                     lowStaminaWarned = false;
                 }
             }
