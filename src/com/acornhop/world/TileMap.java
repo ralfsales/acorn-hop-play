@@ -1,0 +1,380 @@
+package com.acornhop.world;
+
+import com.acornhop.core.ElementType;
+import com.acornhop.entity.Collectible;
+import com.acornhop.entity.Critter;
+import com.acornhop.entity.LightPole;
+import com.acornhop.entity.SkyCloud;
+import com.acornhop.gfx.PixelSprite;
+import com.acornhop.gfx.SpriteBank;
+
+import java.awt.Graphics2D;
+import java.awt.geom.Point2D;
+import java.awt.geom.Rectangle2D;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 2D tile grid parsed from a {@link LevelData} ASCII blueprint.
+ * Handles tile collision queries, elemental scenery transformations
+ * (burn bushes, extinguish fire, solidify magma -> obsidian, freeze water -> ice),
+ * mushroom squash animations, and camera-culled rendering.
+ */
+public final class TileMap {
+
+    public static final int TILE_SIZE = 16;
+
+    public enum Reaction {
+        NONE,
+        BUSH_IGNITED,
+        FIRE_EXTINGUISHED,
+        MAGMA_SOLIDIFIED,
+        WATER_FROZEN,
+        ICE_MELTED,
+        ICE_EVAPORATED,
+        BLOCK_VINED,
+        VINED_BLOCK_DESTROYED
+    }
+
+    private final LevelData levelData;
+    private final TileType[][] grid;
+    private final int cols;
+    private final int rows;
+
+    private final Point2D.Double spawnPoint = new Point2D.Double(32, 128);
+    private Rectangle2D.Double goalBounds = new Rectangle2D.Double(0, 0, 32, 32);
+    private final List<Collectible> initialCollectibles = new ArrayList<>();
+    private final List<Critter> initialCritters = new ArrayList<>();
+    private final List<LightPole> initialLightPoles = new ArrayList<>();
+    private final List<SkyCloud> initialSkyClouds = new ArrayList<>();
+
+    private final Map<Long, Double> burnTimers = new HashMap<>();
+    private double animTime;
+
+    public TileMap(LevelData levelData) {
+        this.levelData = levelData;
+        String[] lines = levelData.rows();
+        this.rows = lines.length;
+        int maxCols = 0;
+        for (String line : lines) {
+            maxCols = Math.max(maxCols, line.length());
+        }
+        this.cols = maxCols;
+        this.grid = new TileType[rows][cols];
+
+        for (int r = 0; r < rows; r++) {
+            String line = lines[r];
+            for (int c = 0; c < cols; c++) {
+                char ch = c < line.length() ? line.charAt(c) : '.';
+                grid[r][c] = parseCell(ch, c, r);
+            }
+        }
+    }
+
+    private TileType parseCell(char ch, int c, int r) {
+        double wx = c * TILE_SIZE;
+        double wy = r * TILE_SIZE;
+        return switch (ch) {
+            case '#' -> TileType.GRASS;
+            case 'D' -> TileType.DIRT;
+            case 'S' -> TileType.STONE;
+            case '=' -> TileType.MOSSY_LOG;
+            case '~' -> TileType.WATER;
+            case 'I' -> TileType.ICE;
+            case 'V' -> TileType.BUSH;
+            case 'X' -> TileType.FIRE_HAZARD;
+            case 'K' -> TileType.MAGMA;
+            case 'P' -> {
+                spawnPoint.setLocation(wx + 3, wy + 3);
+                yield TileType.AIR;
+            }
+            case 'A' -> {
+                initialCollectibles.add(new Collectible(wx + 2, wy + 2, Collectible.Type.ACORN));
+                yield TileType.AIR;
+            }
+            case 'F' -> {
+                initialCollectibles.add(new Collectible(wx, wy, Collectible.Type.FIREFLY_JAR));
+                yield TileType.AIR;
+            }
+            case 'T' -> {
+                initialCollectibles.add(new Collectible(wx, wy, Collectible.Type.TAMING_CRYSTAL));
+                yield TileType.AIR;
+            }
+            case 'C' -> {
+                initialSkyClouds.add(new SkyCloud(wx - 8, wy + 2));
+                yield TileType.AIR;
+            }
+            // Elemental Hopper Beetles (Green=Grass, Red=Fire, Blue=Water)
+            case 'B' -> {
+                initialCritters.add(new Critter(wx + 1, wy + 4, Critter.Variant.HOPPER, ElementType.GRASS));
+                yield TileType.AIR;
+            }
+            case 'R' -> {
+                initialCritters.add(new Critter(wx + 1, wy + 4, Critter.Variant.HOPPER, ElementType.FIRE));
+                yield TileType.AIR;
+            }
+            case 'N' -> {
+                initialCritters.add(new Critter(wx + 1, wy + 4, Critter.Variant.HOPPER, ElementType.WATER));
+                yield TileType.AIR;
+            }
+            // Elemental Winged Beetles
+            case 'W' -> {
+                initialCritters.add(new Critter(wx + 1, wy + 2, Critter.Variant.FLYER, ElementType.FIRE));
+                yield TileType.AIR;
+            }
+            case 'E' -> {
+                initialCritters.add(new Critter(wx + 1, wy + 2, Critter.Variant.FLYER, ElementType.GRASS));
+                yield TileType.AIR;
+            }
+            case 'Q' -> {
+                initialCritters.add(new Critter(wx + 1, wy + 2, Critter.Variant.FLYER, ElementType.WATER));
+                yield TileType.AIR;
+            }
+            // Water Spiders (Water element)
+            case 'U' -> {
+                initialCritters.add(new Critter(wx + 1, wy + 4, Critter.Variant.WATER_STRIDER, ElementType.WATER));
+                yield TileType.AIR;
+            }
+            case 'L' -> {
+                initialLightPoles.add(new LightPole(wx, wy, Critter.Variant.HOPPER));
+                yield TileType.AIR;
+            }
+            case 'Y' -> {
+                initialLightPoles.add(new LightPole(wx, wy, Critter.Variant.FLYER));
+                yield TileType.AIR;
+            }
+            case 'Z' -> {
+                initialLightPoles.add(new LightPole(wx, wy, Critter.Variant.WATER_STRIDER));
+                yield TileType.AIR;
+            }
+            case 'G' -> {
+                goalBounds = new Rectangle2D.Double(wx, wy - TILE_SIZE, 32, 32);
+                yield TileType.AIR;
+            }
+            default -> TileType.AIR;
+        };
+    }
+
+    /**
+     * Applies an elemental projectile hit to tile (col, row), returning the resulting scenery reaction.
+     */
+    public Reaction reactToElement(int col, int row, ElementType element) {
+        if (col < 0 || col >= cols || row < 0 || row >= rows || element == null) {
+            return Reaction.NONE;
+        }
+        TileType current = grid[row][col];
+
+        if (element == ElementType.FIRE) {
+            if (current == TileType.BUSH) {
+                grid[row][col] = TileType.BURNING_BUSH;
+                burnTimers.put(pack(col, row), 1.65);
+                return Reaction.BUSH_IGNITED;
+            }
+            if (current == TileType.VINED_STONE || current == TileType.VINED_OBSIDIAN) {
+                grid[row][col] = TileType.AIR;
+                return Reaction.VINED_BLOCK_DESTROYED;
+            }
+            if (current == TileType.ICE) {
+                boolean overWater = getTile(col, row + 1).isWater()
+                    || getTile(col - 1, row).isWater()
+                    || getTile(col + 1, row).isWater();
+                if (overWater) {
+                    grid[row][col] = TileType.WATER;
+                    return Reaction.ICE_MELTED;
+                }
+                grid[row][col] = TileType.AIR;
+                return Reaction.ICE_EVAPORATED;
+            }
+        } else if (element == ElementType.GRASS) {
+            if (current == TileType.STONE) {
+                grid[row][col] = TileType.VINED_STONE;
+                return Reaction.BLOCK_VINED;
+            }
+            if (current == TileType.OBSIDIAN) {
+                grid[row][col] = TileType.VINED_OBSIDIAN;
+                return Reaction.BLOCK_VINED;
+            }
+        } else if (element == ElementType.WATER) {
+            if (current == TileType.FIRE_HAZARD) {
+                grid[row][col] = TileType.AIR;
+                return Reaction.FIRE_EXTINGUISHED;
+            }
+            if (current == TileType.BURNING_BUSH) {
+                grid[row][col] = TileType.BUSH;
+                burnTimers.remove(pack(col, row));
+                return Reaction.FIRE_EXTINGUISHED;
+            }
+            if (current == TileType.MAGMA) {
+                grid[row][col] = TileType.OBSIDIAN;
+                return Reaction.MAGMA_SOLIDIFIED;
+            }
+            if (current == TileType.WATER) {
+                grid[row][col] = TileType.ICE;
+                return Reaction.WATER_FROZEN;
+            }
+        }
+        return Reaction.NONE;
+    }
+
+    public TileType getTile(int col, int row) {
+        if (col < 0 || col >= cols) {
+            return TileType.STONE;
+        }
+        if (row < 0 || row >= rows) {
+            return TileType.AIR;
+        }
+        return grid[row][col];
+    }
+
+    public boolean isSolidAt(int col, int row) {
+        return getTile(col, row).isSolid();
+    }
+
+    public boolean isSupportAt(int col, int row) {
+        TileType type = getTile(col, row);
+        return type.isSolid() || type.isOneWay();
+    }
+
+    public boolean isWaterAt(int col, int row) {
+        return getTile(col, row).isWater();
+    }
+
+    public boolean isHazardAt(int col, int row) {
+        return getTile(col, row).isHazard();
+    }
+
+    /**
+     * Shatters a slam-breakable tile (STONE brick or frozen ICE block).
+     * Returns the shattered {@link TileType}, or {@code null} if not breakable.
+     */
+    public TileType shatterBySlam(int col, int row) {
+        if (col < 0 || col >= cols || row < 0 || row >= rows) {
+            return null;
+        }
+        TileType current = grid[row][col];
+        if (!current.isBreakableBySlam()) {
+            return null;
+        }
+        if (current == TileType.ICE) {
+            boolean adjacentWater = getTile(col - 1, row).isWater()
+                || getTile(col + 1, row).isWater()
+                || getTile(col, row + 1).isWater();
+            grid[row][col] = adjacentWater ? TileType.WATER : TileType.AIR;
+        } else {
+            grid[row][col] = TileType.AIR;
+        }
+        return current;
+    }
+
+    public boolean isSupportAt(int col, int row, boolean canWalkOnWater) {
+        TileType type = getTile(col, row);
+        return type.isSolid() || type.isOneWay() || (canWalkOnWater && type.isWater());
+    }
+
+    public void update(double dt) {
+        animTime += dt;
+
+        // Burning bushes finish burning down into clear AIR after ~1.65s
+        if (!burnTimers.isEmpty()) {
+            Iterator<Map.Entry<Long, Double>> it = burnTimers.entrySet().iterator();
+            while (it.hasNext()) {
+                Map.Entry<Long, Double> entry = it.next();
+                double remaining = entry.getValue() - dt;
+                if (remaining <= 0) {
+                    long key = entry.getKey();
+                    int c = (int) (key >> 32);
+                    int r = (int) key;
+                    if (r >= 0 && r < rows && c >= 0 && c < cols && grid[r][c] == TileType.BURNING_BUSH) {
+                        grid[r][c] = TileType.AIR;
+                    }
+                    it.remove();
+                } else {
+                    entry.setValue(remaining);
+                }
+            }
+        }
+    }
+
+    public void render(Graphics2D g, SpriteBank sprites, int camX, int camY, int viewW, int viewH) {
+        int startCol = Math.max(0, camX / TILE_SIZE - 1);
+        int endCol = Math.min(cols - 1, (camX + viewW) / TILE_SIZE + 1);
+        int startRow = Math.max(0, camY / TILE_SIZE - 1);
+        int endRow = Math.min(rows - 1, (camY + viewH) / TILE_SIZE + 1);
+
+        int cabinX = (int) Math.round(goalBounds.x) - camX;
+        int cabinY = (int) Math.round(goalBounds.y) - camY;
+        g.drawImage(sprites.cozyCabin.image(), cabinX, cabinY, null);
+
+        boolean fastAnim = ((int) (animTime * 6.0) % 2) == 1;
+        boolean slowAnim = ((int) (animTime * 3.0) % 2) == 1;
+
+        for (int r = startRow; r <= endRow; r++) {
+            for (int c = startCol; c <= endCol; c++) {
+                TileType tile = grid[r][c];
+                if (tile == TileType.AIR) {
+                    continue;
+                }
+                PixelSprite sprite = switch (tile) {
+                    case GRASS -> sprites.tileGrass;
+                    case DIRT -> sprites.tileDirt;
+                    case STONE -> sprites.tileStone;
+                    case VINED_STONE -> sprites.tileVinedStone;
+                    case MOSSY_LOG -> sprites.tileMossyLog;
+                    case WATER -> {
+                        boolean surface = !getTile(c, r - 1).isWater();
+                        yield !surface ? sprites.tileWaterDeep
+                            : (slowAnim ? sprites.tileWaterTop1 : sprites.tileWaterTop0);
+                    }
+                    case ICE -> sprites.tileIce;
+                    case BUSH -> sprites.tileBush;
+                    case BURNING_BUSH -> fastAnim ? sprites.tileBurningBush1 : sprites.tileBurningBush0;
+                    case FIRE_HAZARD -> fastAnim ? sprites.tileFire1 : sprites.tileFire0;
+                    case MAGMA -> slowAnim ? sprites.tileMagma1 : sprites.tileMagma0;
+                    case OBSIDIAN -> sprites.tileObsidian;
+                    case VINED_OBSIDIAN -> sprites.tileVinedObsidian;
+                    case AIR -> null;
+                };
+                if (sprite != null) {
+                    g.drawImage(sprite.image(), c * TILE_SIZE - camX, r * TILE_SIZE - camY, null);
+                }
+            }
+        }
+    }
+
+    public LevelData getLevelData() { return levelData; }
+    public int getWidthPx() { return cols * TILE_SIZE; }
+    public int getHeightPx() { return rows * TILE_SIZE; }
+    public Point2D.Double getSpawnPoint() { return new Point2D.Double(spawnPoint.x, spawnPoint.y); }
+    public Rectangle2D.Double getGoalBounds() { return goalBounds; }
+
+    public List<Collectible> createCollectibles() {
+        List<Collectible> copy = new ArrayList<>(initialCollectibles.size());
+        for (Collectible c : initialCollectibles) copy.add(c.copy());
+        return copy;
+    }
+
+    public List<Critter> createCritters() {
+        List<Critter> copy = new ArrayList<>(initialCritters.size());
+        for (Critter b : initialCritters) copy.add(b.copy());
+        return copy;
+    }
+
+    public List<LightPole> createLightPoles() {
+        List<LightPole> copy = new ArrayList<>(initialLightPoles.size());
+        for (LightPole pole : initialLightPoles) copy.add(pole.copy());
+        return copy;
+    }
+
+    public List<SkyCloud> createSkyClouds() {
+        List<SkyCloud> copy = new ArrayList<>(initialSkyClouds.size());
+        for (SkyCloud cloud : initialSkyClouds) copy.add(cloud.copy());
+        return copy;
+    }
+
+    private static long pack(int col, int row) {
+        return (((long) col) << 32) | (row & 0xFFFFFFFFL);
+    }
+}
