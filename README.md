@@ -1,0 +1,116 @@
+# Acorn Hop
+
+A cozy, vivid, pixel-art 2D forest platformer inspired by classic 2D Mario — written in **100% pure Java (Swing / Java2D)** with **zero external dependencies** so you can read, tweak, and expand every line to level up your intermediate Java skills.
+
+## How to Run
+
+From PowerShell in this folder:
+
+```powershell
+.\run.ps1
+```
+
+Or from Command Prompt / File Explorer, double-click `run.bat`.
+
+Or compile and run manually:
+
+```powershell
+mkdir out
+javac -d out (Get-ChildItem -Recurse src\*.java)
+java -cp out com.acornhop.Main
+```
+
+## Controls
+
+| Key | Action |
+|---|---|
+| `A` / `D` or `Left` / `Right` | Run |
+| `Space` | Jump / Double Jump (Hopper mount) / Fly Up (Winged mount) |
+| `W` / `Up` | Aim Up (direction only — does not jump!) |
+| `S` / `Down` | Aim Down · **Mid-air:** Ground Slam (shatters Stone Bricks & Ice!) · **Flying:** Fly Down |
+| `E` (or `J`) | **Fox:** Fireball · **Frog:** Water Shot (*Tap = short arc · Hold = straight · W/Up/S/Down = aim!*) |
+| `Q` (or `K`) | **Fox:** Taming Orb · **Frog:** Vine Shot (*W/Up/S/Down = aim up/down!*) |
+| `V` or `Shift` | **Ride / Dismount** a nearby tamed ally for its mount ability |
+| `C` | Swap hero anytime (**Pip the Fox** / **Bramble the Frog**) |
+| `P` / `Esc` | Pause |
+| `R` | Respawn at last reached/doused Light Pole |
+| `M` | Mute / unmute procedural chiptune SFX |
+
+## Main Goal: Turn Off the Light Poles!
+
+Each stage hides **3 to 5 glowing Light Poles** behind **Bushes (`V`)**, **Ice Blocks (`I`)**, and **Magma (`K`)**:
+- **Lit Light Poles spawn wild bugs** — the more poles are lit, the more bugs spawn across the map.
+- **Water Shot (`E` as Frog)** turns a Light Pole **OFF**, cutting down bug spawns and saving your respawn checkpoint right there! Turn **all** Light Poles off (`0/N` in the HUD) to unlock the **Cozy Cabin** goal.
+- **Fireball (`E` as Fox)** turns an unlit Light Pole **BACK ON** — super handy if you ever lose your allies and need a fresh Hopper, Flyer, or Water Spider to spawn and tame!
+- **Unified Checkpoint:** Every Light Pole doubles as a respawn checkpoint when you pass or douse it (no separate lantern checkpoints needed).
+
+## Elemental Triangle (`Grass > Water > Fire > Grass`)
+
+Every wild foe displays a bright colored stripe across its shell: **Red (Fire)**, **Blue (Water)**, or **Green (Grass)**:
+- **Fire > Grass:** Fox's Fireball (`E`) one-shots Grass foes, sets **Bushes (`V`)** on fire, evaporates dry **Ice** (or melts lake Ice back into water), and **destroys Vine-Wrapped Stone Bricks & Solid Magma (Obsidian)** to blast paths straight through walls!
+- **Water > Fire:** Frog's Water Shot (`E`) one-shots Fire foes, **puts out Fires (`X`) & Light Poles**, **solidifies Magma (`K`)** into walkable **Obsidian**, and **freezes Water (`~`)** into walkable **Ice** blocks!
+- **Grass > Water:** Frog's Vine Shot (`Q`) wraps Water foes longer (`5.5s`) AND damages them, wraps drifting **Sky Clouds (`C`)** into sky platforms, and **wraps Stone Bricks (`S`) & Solid Magma (Obsidian)** in vines so Fox's Fireball can destroy them!
+- Resisted elements fizzle harmlessly — swap between **Pip the Fox** and **Bramble the Frog** (`C`) to counter each foe and solve environmental puzzles!
+
+## Pip's Taming & Ally Squad
+
+Collect glowing violet **Taming Crystals** (`T` in ASCII maps) to unlock more **Ally Slots (1 → 3)**:
+
+- **0–1 crystals:** **1 Ally Slot**
+- **2–3 crystals:** **2 Ally Slots**
+- **4+ crystals:** **3 Ally Slots** (Max)
+
+Every Taming Orb deals 1 taming heart (3 orbs to tame a wild foe). Allies wait briefly before attacking untouched wild foes — and immediately hold back if you've already started taming one!
+
+### How Tamed Allies & Riding Work
+- **Ride Any Tamed Ally (`V` / `Shift`)** for species-specific mount abilities:
+  - **Hopper Beetle (`B`) — Double Jump & Dismount Boost:** Grants an extra mid-air spring jump, and hopping off (`V`) launches you forward in your facing direction for an extra half-jump!
+  - **Winged Beetle (`W`) — Free Flight:** Hold `Space`/`W` to soar across wide gaps and treetops (`S`/`Down` to descend)!
+  - **Water Spider (`U`) — Water Walk:** Glide and skate smoothly right across sparkling lagoon water (`~`) in **Stage 1-3 Lilypad Lagoon**!
+- **Riding Stamina (3s) & Cool-Off:** Riding an ally drains its **3-second stamina bar** (green → gold → flashing coral). Staying mounted past 0 stamina drains **1 Ally HP** (out of 3) every 3 seconds until the ally collapses! Hop off (`V`) to let your ally cool off and recover stamina safely.
+- **Battle Assist:** Unmounted allies automatically charge, leap, or swoop into nearby wild foes to defeat them for you — and carry over between stages!
+- **Ally-Sacrifice Revive (Fox & Frog):** If your hero would take a lethal hit, fall in water, or drop into a pit, you **revive right in the place of one of your active allies** without losing any hearts. Only when you have **no allies left** does damage consume your hearts!
+
+## Architecture Map (Intermediate Java Patterns)
+
+```text
+src/com/acornhop/
+├── Main.java                 # JFrame entry point
+├── core/
+│   ├── GameLoop.java         # Fixed-timestep 60 Hz accumulator loop
+│   ├── GamePanel.java        # Crisp 320x192 nearest-neighbor pixel canvas
+│   ├── InputState.java       # Input Snapshot pattern (held vs justPressed)
+│   ├── Camera.java           # Smooth follow camera + subtle shake
+│   ├── SoundSynth.java       # Pure-Java PCM chiptune synth (javax.sound.sampled)
+│   └── TamingStats.java      # Immutable Java record for crystal-driven taming upgrades
+├── state/
+│   ├── GameState.java        # State Pattern interface
+│   ├── StateMachine.java     # Clean screen lifecycle transitions
+│   ├── GameContext.java      # Dependency Injection container for shared services
+│   ├── TitleState.java       # Animated title & hero picker
+│   ├── PlayingState.java     # Active gameplay, HUD, collisions & pause
+│   └── VictoryState.java     # Celebration screen
+├── world/
+│   ├── TileType.java         # Rich enum encapsulating tile behaviors
+│   ├── LevelData.java        # Immutable Java record for level metadata & ASCII grid
+│   ├── LevelLibrary.java     # Handcrafted stages: Sunlit Glade & Firefly Canopy
+│   └── TileMap.java          # ASCII parser, collision queries & culled tile renderer
+├── entity/
+│   ├── Entity.java           # Abstract base entity with AABB bounds
+│   ├── Player.java           # Coyote time, jump buffer, variable jump, squash & stretch
+│   ├── Projectile.java       # Pip's Ember Fireball & scaling Taming Orb projectiles
+│   ├── Critter.java          # Wild patrolling Moss-Beetle & tamed companion follow AI
+│   ├── Collectible.java      # Golden Acorns, Firefly Jars & violet Taming Crystals
+│   ├── LightPole.java        # Unified Light Pole bug spawner & respawn checkpoint
+│   ├── SkyCloud.java         # Drifting sky cloud anchored into a platform by Grass Vine Shot
+│   └── Particle.java         # Dust puffs, sparkles, leaves & chimney smoke
+└── gfx/
+    ├── Palette.java          # Warm cozy color palette constants
+    ├── PixelSprite.java      # Flyweight ASCII-to-BufferedImage sprite + flip cache
+    ├── SpriteBank.java       # All 16x16 / 32x32 pixel sprites
+    └── BackgroundRenderer.java # Layered parallax hills, pines, sunbeams & fireflies
+```
+
+## Ready to Code?
+
+Open **[LEARNING_QUESTS.md](LEARNING_QUESTS.md)** for 6 structured intermediate Java quests — from designing Stage 1-3 and adding a double-jump power-up to building a file-based level loader and an Event Bus!
