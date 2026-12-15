@@ -1,0 +1,1165 @@
+package com.acornhop.state;
+
+import com.acornhop.core.Camera;
+import com.acornhop.core.InputState;
+import com.acornhop.core.TamingStats;
+import com.acornhop.entity.Collectible;
+import com.acornhop.entity.Critter;
+import com.acornhop.entity.LightPole;
+import com.acornhop.entity.Particle;
+import com.acornhop.entity.Player;
+import com.acornhop.entity.Projectile;
+import com.acornhop.entity.SkyCloud;
+import com.acornhop.gfx.BackgroundRenderer;
+import com.acornhop.gfx.Palette;
+import com.acornhop.gfx.SpriteBank;
+import com.acornhop.world.LevelData;
+import com.acornhop.world.LevelLibrary;
+import com.acornhop.world.TileMap;
+
+import java.awt.Color;
+import java.awt.Font;
+import java.awt.FontMetrics;
+import java.awt.Graphics2D;
+import java.awt.event.KeyEvent;
+import java.awt.geom.Point2D;
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Random;
+
+/**
+ * Active platforming gameplay state: manages level loading, entity updates,
+ * Pip the Fox's Fireball & Crystal-upgradable Taming Orb (1 -> 3 Ally Slots),
+ * riding allies for Double Jump / Free Flight / Water Walking,
+ * ally battle assistance, ally-sacrifice revival for both Fox & Frog, checkpoints, and HUD.
+ */
+public final class PlayingState implements GameState {
+
+    private static final Font HUD_FONT = new Font(Font.MONOSPACED, Font.BOLD, 9);
+    private static final Font BANNER_FONT = new Font(Font.MONOSPACED, Font.BOLD, 12);
+    private static final Font SMALL_FONT = new Font(Font.MONOSPACED, Font.PLAIN, 8);
+
+    private static final double FIRE_COOLDOWN = 0.36;
+    private static final double TAME_COOLDOWN = 0.42;
+    private static final double HOLD_STRAIGHT_THRESHOLD = 0.22;
+    private static final double MOUNT_RANGE_PX = 54.0;
+
+    private final GameContext ctx;
+    private final List<LevelData> levels = LevelLibrary.allLevels();
+    private final BackgroundRenderer bg;
+    private final Camera camera;
+    private final Random rng = new Random();
+
+    private int levelIndex;
+    private TileMap tileMap;
+    private Player player;
+    private Point2D.Double respawnPoint;
+
+    private List<Collectible> collectibles = new ArrayList<>();
+    private List<Critter> critters = new ArrayList<>();
+    private List<LightPole> lightPoles = new ArrayList<>();
+    private List<SkyCloud> skyClouds = new ArrayList<>();
+    private final List<Projectile> projectiles = new ArrayList<>();
+    private final List<Particle> particles = new ArrayList<>();
+
+    private int totalAcorns;
+    private int levelFireflies;
+    private int totalFireflies;
+    private int totalPossibleFireflies;
+    private int tamingCrystals;
+    private int tamedFriends;
+
+    private double fireCooldown;
+    private double tameCooldown;
+    private double waterTrailTimer;
+    private double goalReminderCooldown;
+
+    // Tap (< 0.22s) fires short elemental arc; Hold (>= 0.22s) shoots straight!
+    private boolean chargingPrimary;
+    private double primaryHoldTimer;
+    private boolean primaryFiredStraight;
+    private boolean chargingVine;
+    private double vineHoldTimer;
+    private boolean vineFiredStraight;
+    private int lastAimY;
+
+    private boolean paused;
+    private double bannerTimer;
+    private String bannerTitle = "";
+    private String bannerSubtitle = "";
+
+    private double stageClearTimer;
+    private double chimneyTimer;
+
+    public PlayingState(GameContext ctx) {
+        this.ctx = ctx;
+        this.bg = new BackgroundRenderer(GameContext.LOGICAL_WIDTH, GameContext.LOGICAL_HEIGHT);
+        this.camera = new Camera(GameContext.LOGICAL_WIDTH, GameContext.LOGICAL_HEIGHT);
+        loadLevel(0, List.of());
+    }
+
+    /** Public helper for jumping straight to a stage index (handy for testing/level select). */
+    public void jumpToLevel(int index) {
+        loadLevel(Math.max(0, Math.min(levels.size() - 1, index)), List.of());
+    }
+
+    private void loadLevel(int index, List<Critter> carriedAllies) {
+        this.levelIndex = index;
+        LevelData data = levels.get(index);
+        this.tileMap = new TileMap(data);
+        this.respawnPoint = tileMap.getSpawnPoint();
+        this.player = new Player(respawnPoint.x, respawnPoint.y);
+        this.collectibles = tileMap.createCollectibles();
+        this.critters = tileMap.createCritters();
+        this.lightPoles = tileMap.createLightPoles();
+        this.skyClouds = tileMap.createSkyClouds();
+        this.projectiles.clear();
+        this.particles.clear();
+        clearAttackCharges();
+
+        // Bring your loyal tamed squad along into the next stage!
+        for (int i = 0; i < carriedAllies.size(); i++) {
+            Critter prev = carriedAllies.get(i);
+            double ax = Math.max(4, respawnPoint.x - 14 - i * 12);
+            double ay = respawnPoint.y - (prev.getVariant() == Critter.Variant.FLYER ? 16 : 0);
+            this.critters.add(prev.createTamedCopyAt(ax, ay));
+        }
+
+        this.levelFireflies = 0;
+        int jarsInStage = (int) collectibles.stream()
+            .filter(c -> c.getType() == Collectible.Type.FIREFLY_JAR)
+            .count();
+        this.totalPossibleFireflies += jarsInStage;
+
+        this.stageClearTimer = 0;
+        this.paused = false;
+        showBanner(data.name(), data.subtitle(), 3.2);
+
+        camera.snapTo(player.getCenterX(), player.getCenterY(), tileMap.getWidthPx(), tileMap.getHeightPx());
+    }
+
+    private void showBanner(String title, String subtitle, double seconds) {
+        this.bannerTitle = title;
+        this.bannerSubtitle = subtitle;
+        this.bannerTimer = seconds;
+    }
+
+    private int countLitPoles() {
+        int count = 0;
+        for (LightPole pole : lightPoles) {
+            if (pole.isLit()) count++;
+        }
+        return count;
+    }
+
+    private void saveRespawnAtPole(LightPole pole) {
+        int col = (int) Math.floor(pole.getCenterX() / TileMap.TILE_SIZE);
+        int belowRow = (int) Math.floor((pole.getY() + pole.getHeight() + 2) / TileMap.TILE_SIZE);
+        if (tileMap.isSupportAt(col, belowRow, false) && !tileMap.isHazardAt(col, belowRow)) {
+            pole.markCheckpointSaved();
+            respawnPoint = new Point2D.Double(pole.getX() + 3, pole.getY() + 2);
+        }
+    }
+
+    private int countActiveWildCritters() {
+        int count = 0;
+        for (Critter c : critters) {
+            if (c.isActive() && !c.isTamed()) count++;
+        }
+        return count;
+    }
+
+    private List<Critter> getActiveAllies() {
+        List<Critter> allies = new ArrayList<>();
+        for (Critter c : critters) {
+            if (c.isActive() && c.isTamed()) {
+                allies.add(c);
+            }
+        }
+        return allies;
+    }
+
+    private Critter findNearestMountableAlly() {
+        Critter nearest = null;
+        double bestDist = MOUNT_RANGE_PX;
+        for (Critter c : critters) {
+            if (!c.isActive() || !c.isTamed() || c.isMounted()) {
+                continue;
+            }
+            double d = Math.hypot(c.getCenterX() - player.getCenterX(), c.getCenterY() - player.getCenterY());
+            if (d <= bestDist) {
+                bestDist = d;
+                nearest = c;
+            }
+        }
+        return nearest;
+    }
+
+    /**
+     * If the hero (Pip the Fox OR Bramble the Frog) would die / take a fatal hit, water dunk, or pit fall:
+     * revives them right in the place of one current tamed ally without consuming hearts!
+     */
+    private boolean tryReviveViaAlly() {
+        List<Critter> allies = getActiveAllies();
+        if (allies.isEmpty()) {
+            return false;
+        }
+        // If currently mounted, the mount shields you in place; otherwise prefer a dry-ground/flying ally!
+        Critter guardian = player.getMountedAlly();
+        if (guardian == null) {
+            guardian = allies.get(allies.size() - 1);
+            for (Critter candidate : allies) {
+                int col = (int) Math.floor(candidate.getCenterX() / TileMap.TILE_SIZE);
+                int footRow = (int) Math.floor((candidate.getY() + candidate.getHeight() + 2) / TileMap.TILE_SIZE);
+                if (!tileMap.isWaterAt(col, footRow)) {
+                    guardian = candidate;
+                    break;
+                }
+            }
+        }
+
+        double rx = Math.max(8, Math.min(tileMap.getWidthPx() - 20, guardian.getX()));
+        double ry = Math.max(18, Math.min(tileMap.getHeightPx() - 28, guardian.getY()));
+
+        guardian.setMounted(false);
+        guardian.setActive(false);
+        player.reviveAtAlly(rx, ry);
+
+        ctx.sound().playAllyRevive();
+        camera.triggerShake(2.2, 0.16);
+        Particle.spawnSparkles(particles, rng, rx + 7, ry + 5, Palette.TAME_PINK, 16);
+        Particle.spawnSparkles(particles, rng, rx + 7, ry + 5, Palette.TEXT_GOLD, 12);
+
+        int remaining = allies.size() - 1;
+        String sub = remaining > 0
+            ? remaining + (remaining == 1 ? " ally still by your side!" : " allies still by your side!")
+            : "No allies left — protect your hearts!";
+        showBanner("Revived in Ally's Place!", sub, 2.2);
+        return true;
+    }
+
+    @Override
+    public void update(double dt, InputState input) {
+        if (input.isJustPressed(KeyEvent.VK_P) || input.isJustPressed(KeyEvent.VK_ESCAPE)) {
+            paused = !paused;
+            return;
+        }
+        if (input.isJustPressed(KeyEvent.VK_M)) {
+            ctx.sound().toggleMute();
+        }
+        if (paused) {
+            if (input.isJustPressed(KeyEvent.VK_T)) {
+                ctx.states().setState(new TitleState(ctx));
+            }
+            return;
+        }
+
+        if (input.isJustPressed(KeyEvent.VK_C)) {
+            ctx.toggleHeroKind();
+            clearAttackCharges();
+            ctx.sound().playAcorn();
+            Particle.spawnSparkles(particles, rng, player.getCenterX(), player.getCenterY(), Palette.SPARKLE_GOLD, 10);
+        }
+
+        if (input.isJustPressed(KeyEvent.VK_R)) {
+            respawnAtCheckpoint(false);
+        }
+
+        if (fireCooldown > 0) fireCooldown = Math.max(0, fireCooldown - dt);
+        if (tameCooldown > 0) tameCooldown = Math.max(0, tameCooldown - dt);
+        if (goalReminderCooldown > 0) goalReminderCooldown = Math.max(0, goalReminderCooldown - dt);
+
+        bg.update(dt);
+        tileMap.update(dt);
+        updateParticles(dt);
+
+        if (bannerTimer > 0) {
+            bannerTimer = Math.max(0, bannerTimer - dt);
+        }
+
+        // Cozy chimney smoke puffing from the goal cabin
+        chimneyTimer += dt;
+        if (chimneyTimer >= 0.45) {
+            chimneyTimer = 0;
+            double sx = tileMap.getGoalBounds().x + 24;
+            double sy = tileMap.getGoalBounds().y + 1;
+            particles.add(new Particle(sx, sy, 4 + rng.nextDouble() * 5, -14 - rng.nextDouble() * 8, -4, 0.9, 2, Palette.CLOUD_LIGHT));
+        }
+
+        // Stage clear celebration countdown before advancing
+        if (stageClearTimer > 0) {
+            stageClearTimer -= dt;
+            if (stageClearTimer <= 0) {
+                if (levelIndex + 1 < levels.size()) {
+                    List<Critter> squad = getActiveAllies();
+                    player.dismount(false);
+                    loadLevel(levelIndex + 1, squad);
+                } else {
+                    ctx.states().setState(new VictoryState(
+                        ctx,
+                        totalAcorns,
+                        totalFireflies,
+                        totalPossibleFireflies,
+                        tamingCrystals,
+                        tamedFriends
+                    ));
+                }
+            }
+            return;
+        }
+
+        // Mount / Dismount any tamed ally with [V] or [Shift]!
+        if (input.isMountJustPressed()) {
+            handleMountToggle();
+        }
+
+        // Update interactive drifting / vine-anchored sky clouds before hero physics
+        for (SkyCloud cloud : skyClouds) {
+            cloud.update(dt);
+        }
+
+        // Update hero & react to physics / mount ability events
+        Player.UpdateEvents events = player.update(dt, input, tileMap, skyClouds);
+        if (events.jumped()) {
+            ctx.sound().playJump();
+            Particle.spawnDust(particles, rng, player.getCenterX(), player.getY() + player.getHeight(), 5);
+        }
+        if (events.doubleJumped()) {
+            ctx.sound().playDoubleJump();
+            Particle.spawnSparkles(particles, rng, player.getCenterX(), player.getY() + player.getHeight(), Palette.TAME_PINK, 10);
+            Particle.spawnSparkles(particles, rng, player.getCenterX(), player.getY() + player.getHeight(), Palette.SPARKLE_GOLD, 6);
+        }
+        if (events.flyingFlap()) {
+            Particle.spawnSparkles(particles, rng, player.getCenterX(), player.getY() + player.getHeight() - 2, Palette.TAME_VIOLET, 3);
+        }
+        if (events.landed()) {
+            Color landColor = player.isOnWaterSurface() ? Palette.WATER_SPLASH : Palette.DUST;
+            Particle.spawnSparkles(particles, rng, player.getCenterX(), player.getY() + player.getHeight(), landColor, 4);
+        }
+        if (events.slammedGround()) {
+            camera.triggerShake(events.shatteredTile() != null ? 3.2 : 2.1, 0.18);
+            if (events.shatteredTile() != null) {
+                ctx.sound().playShatter();
+                Color shardColor = events.shatteredTile() == com.acornhop.world.TileType.ICE
+                    ? Palette.ICE_FROST
+                    : new Color(0xA6BAC4);
+                Particle.spawnSparkles(particles, rng, events.shatterX(), events.shatterY(), shardColor, 16);
+                Particle.spawnDust(particles, rng, events.shatterX(), events.shatterY(), 8);
+            } else {
+                ctx.sound().playSlam();
+                Particle.spawnDust(particles, rng, player.getCenterX(), player.getY() + player.getHeight(), 10);
+            }
+        }
+        if (events.skatingOnWater()) {
+            waterTrailTimer += dt;
+            if (waterTrailTimer >= 0.06) {
+                waterTrailTimer = 0;
+                particles.add(new Particle(
+                    player.getCenterX() + (rng.nextDouble() - 0.5) * 8,
+                    player.getY() + player.getHeight() - 1,
+                    -player.getVx() * 0.25 + (rng.nextDouble() - 0.5) * 16,
+                    -22 - rng.nextDouble() * 18,
+                    110,
+                    0.28,
+                    2,
+                    rng.nextBoolean() ? Palette.WATER_SPLASH : Palette.WATER_MINT
+                ));
+            }
+        }
+        switch (events.mountEvent()) {
+            case LOW_STAMINA_WARN -> {
+                ctx.sound().playResist();
+                Particle.spawnSparkles(particles, rng, player.getCenterX(), player.getY() + player.getHeight(), Palette.TEXT_GOLD, 5);
+            }
+            case HP_DRAINED -> {
+                ctx.sound().playHurt();
+                camera.triggerShake(1.8, 0.12);
+                Particle.spawnSparkles(particles, rng, player.getCenterX(), player.getY() + player.getHeight(), Palette.TEXT_CORAL, 10);
+                int hpLeft = player.isMounted() ? player.getMountedAlly().getAllyHp() : 0;
+                showBanner(
+                    "Ally Tired! (-1 HP, " + hpLeft + "/" + Critter.MAX_ALLY_HP + " left)",
+                    "Hop off [V] so your ally can cool off!",
+                    1.8
+                );
+            }
+            case ALLY_COLLAPSED -> {
+                ctx.sound().playHurt();
+                camera.triggerShake(2.6, 0.18);
+                Particle.spawnLeaves(particles, rng, player.getCenterX(), player.getY() + player.getHeight(), 14);
+                showBanner(
+                    "Ally Collapsed from Exhaustion!",
+                    "Watch the stamina bar & hop off [V] to rest!",
+                    2.4
+                );
+            }
+            case NONE -> {}
+        }
+
+        // Hero special attacks (Tap = short arc, Hold = straight shot for Fire/Water/Vine!)
+        handleHeroSpecialAttacks(dt, input);
+        updateProjectiles(dt);
+
+        // Water dunk (on foot), Fire/Magma hazard, or Pit fall: revive at ally first, then consume heart!
+        if (events.fellInWater() || events.touchedHazard() || player.getY() > tileMap.getHeightPx() + 24) {
+            if (events.fellInWater()) {
+                ctx.sound().playWaterSplash();
+                Particle.spawnSparkles(particles, rng, player.getCenterX(), player.getY() + 6, Palette.WATER_SPLASH, 12);
+                Particle.spawnSparkles(particles, rng, player.getCenterX(), player.getY() + 6, Palette.WATER_MINT, 8);
+            } else if (events.touchedHazard()) {
+                if (player.isInvulnerable()) {
+                    // Brief invulnerability protects from repeated ticks in fire/magma
+                } else {
+                    Particle.spawnSparkles(particles, rng, player.getCenterX(), player.getCenterY(), Palette.FIRE_ORANGE, 10);
+                    if (!tryReviveViaAlly()) {
+                        if (player.takeCozyBump(player.getCenterX() + (player.isFacingLeft() ? -12 : 12))) {
+                            ctx.sound().playHurt();
+                            camera.triggerShake(2.2, 0.15);
+                            if (player.getHearts() <= 0) {
+                                player.resetHearts();
+                                respawnAtCheckpoint(false);
+                            }
+                        }
+                    }
+                }
+            }
+            if (events.fellInWater() || player.getY() > tileMap.getHeightPx() + 24) {
+                if (!tryReviveViaAlly()) {
+                    player.loseOneHeart();
+                    if (player.getHearts() <= 0) {
+                        player.resetHearts();
+                    }
+                    respawnAtCheckpoint(!events.fellInWater());
+                }
+            }
+        }
+
+        // Collectibles (Golden Acorns, Firefly Jars, and Taming Crystals)
+        for (Collectible item : collectibles) {
+            item.update(dt);
+            if (item.isActive() && player.intersects(item)) {
+                item.setActive(false);
+                switch (item.getType()) {
+                    case ACORN -> {
+                        totalAcorns++;
+                        ctx.sound().playAcorn();
+                        Particle.spawnSparkles(particles, rng, item.getCenterX(), item.getCenterY(), Palette.SPARKLE_GOLD, 8);
+                    }
+                    case FIREFLY_JAR -> {
+                        levelFireflies++;
+                        totalFireflies++;
+                        ctx.sound().playFirefly();
+                        Particle.spawnSparkles(particles, rng, item.getCenterX(), item.getCenterY(), Palette.FIREFLY_CORE, 14);
+                    }
+                    case TAMING_CRYSTAL -> {
+                        TamingStats before = TamingStats.forCrystals(tamingCrystals);
+                        tamingCrystals++;
+                        TamingStats after = TamingStats.forCrystals(tamingCrystals);
+                        if (after.maxSlots() > before.maxSlots()) {
+                            ctx.sound().playTameUpgrade();
+                            camera.triggerShake(1.5, 0.14);
+                            Particle.spawnSparkles(particles, rng, player.getCenterX(), player.getCenterY(), Palette.TAME_VIOLET, 16);
+                            Particle.spawnSparkles(particles, rng, item.getCenterX(), item.getCenterY(), Palette.TAME_PINK, 12);
+                            String sub = after.maxSlots() >= TamingStats.MAX_SLOTS_CAP
+                                ? "All 3 Ally Taming Slots unlocked!"
+                                : "You can now tame up to " + after.maxSlots() + " allies at once!";
+                            showBanner("Ally Slot Unlocked! (" + after.maxSlots() + "/3)", sub, 2.6);
+                        } else {
+                            ctx.sound().playCrystal();
+                            Particle.spawnSparkles(particles, rng, item.getCenterX(), item.getCenterY(), Palette.TAME_VIOLET, 12);
+                        }
+                    }
+                }
+            }
+        }
+
+        // Unified Light Poles: spawn bugs while LIT & serve as respawn checkpoints!
+        int litPoles = countLitPoles();
+        int activeWild = countActiveWildCritters();
+        int wildCap = litPoles * 2 + 1;
+        for (LightPole pole : lightPoles) {
+            Critter spawned = pole.updateAndMaybeSpawn(dt, litPoles, activeWild < wildCap);
+            if (spawned != null) {
+                critters.add(spawned);
+                activeWild++;
+                Particle.spawnSparkles(particles, rng, pole.getCenterX(), pole.getY() + 4, Palette.FIREFLY_CORE, 8);
+            }
+            if (!pole.isCheckpointSaved() && player.intersects(pole)) {
+                saveRespawnAtPole(pole);
+            }
+        }
+
+        // Update all critters (wild jumpers/flyers/water spiders & unmounted tamed allies)
+        int allyIndex = 0;
+        for (Critter beetle : critters) {
+            if (beetle.isMounted()) {
+                continue;
+            }
+            int slotIdx = beetle.isTamed() ? allyIndex++ : 0;
+            beetle.update(dt, tileMap, player, critters, slotIdx);
+            if (beetle.consumeTeleportedFlag()) {
+                Particle.spawnSparkles(particles, rng, beetle.getCenterX(), beetle.getCenterY(), Palette.TAME_PINK, 8);
+            }
+        }
+
+        // Unmounted tamed allies help fight wild foes!
+        resolveAllyBattles();
+
+        // Player vs Critters
+        for (Critter beetle : critters) {
+            if (!beetle.isActive() || beetle.isMounted() || !player.intersects(beetle)) {
+                continue;
+            }
+            if (beetle.isTamed()) {
+                if (player.isFallingOn(beetle)) {
+                    player.bounceOffCritter();
+                    ctx.sound().playBounce();
+                    Particle.spawnSparkles(particles, rng, beetle.getCenterX(), beetle.getY(), Palette.TAME_PINK, 8);
+                }
+            } else if (player.isFallingOn(beetle)) {
+                beetle.setActive(false);
+                player.bounceOffCritter();
+                ctx.sound().playStomp();
+                camera.triggerShake(1.4, 0.10);
+                Particle.spawnLeaves(particles, rng, beetle.getCenterX(), beetle.getCenterY(), 10);
+            } else if (!beetle.isVineWrapped() && !player.isInvulnerable()) {
+                // Vine-wrapped foes are safely immobilized and cannot hurt you!
+                if (!tryReviveViaAlly()) {
+                    if (player.takeCozyBump(beetle.getCenterX())) {
+                        ctx.sound().playHurt();
+                        camera.triggerShake(2.4, 0.16);
+                        Particle.spawnLeaves(particles, rng, player.getCenterX(), player.getCenterY(), 8);
+                        if (player.getHearts() <= 0) {
+                            player.resetHearts();
+                            respawnAtCheckpoint(false);
+                        }
+                    }
+                }
+            }
+        }
+
+        // Goal Cozy Cabin check — requires ALL Light Poles to be turned OFF!
+        if (player.getBounds().intersects(tileMap.getGoalBounds())) {
+            int remainingLit = countLitPoles();
+            if (remainingLit == 0) {
+                stageClearTimer = 2.0;
+                showBanner(
+                    "Cozy Cabin Reached!",
+                    levelIndex + 1 < levels.size() ? "Your squad heads to the next glade..." : "All lights out — cozy victory!",
+                    2.0
+                );
+                ctx.sound().playLevelClear();
+                Particle.spawnSparkles(particles, rng, tileMap.getGoalBounds().getCenterX(), tileMap.getGoalBounds().getCenterY(), Palette.TEXT_GOLD, 22);
+            } else if (goalReminderCooldown <= 0) {
+                goalReminderCooldown = 2.4;
+                ctx.sound().playResist();
+                showBanner(
+                    remainingLit + (remainingLit == 1 ? " Light Pole Still Lit!" : " Light Poles Still Lit!"),
+                    "Douse all poles with Water [E as Frog] to finish!",
+                    2.2
+                );
+            }
+        }
+
+        camera.follow(player.getCenterX(), player.getCenterY(), tileMap.getWidthPx(), tileMap.getHeightPx(), dt);
+    }
+
+    private void handleMountToggle() {
+        if (player.isMounted()) {
+            Critter released = player.dismount(true);
+            if (released != null && released.getVariant() == Critter.Variant.HOPPER) {
+                ctx.sound().playDoubleJump();
+                Particle.spawnSparkles(particles, rng, released.getCenterX(), released.getCenterY(), Palette.TAME_PINK, 8);
+                Particle.spawnSparkles(particles, rng, released.getCenterX(), released.getCenterY(), Palette.SPARKLE_GOLD, 6);
+            } else {
+                ctx.sound().playJump();
+                if (released != null) {
+                    Particle.spawnSparkles(particles, rng, released.getCenterX(), released.getCenterY(), Palette.TAME_PINK, 8);
+                }
+            }
+            return;
+        }
+        Critter ally = findNearestMountableAlly();
+        if (ally != null) {
+            player.mount(ally);
+            ctx.sound().playMount();
+            Particle.spawnSparkles(particles, rng, ally.getCenterX(), ally.getCenterY(), Palette.TAME_PINK, 10);
+            String abilityTip = switch (ally.getVariant()) {
+                case HOPPER -> "Press SPACE mid-air to Double Jump higher!";
+                case FLYER -> "Hold SPACE to Fly, S/Down to descend!";
+                case WATER_STRIDER -> "Glide & skate safely right across the water!";
+            };
+            showBanner("Riding " + ally.getVariant().displayName() + "!", abilityTip, 2.0);
+        }
+    }
+
+    private void resolveAllyBattles() {
+        for (Critter ally : critters) {
+            if (!ally.canAttackWild()) {
+                continue;
+            }
+            for (Critter foe : critters) {
+                if (foe == ally || !foe.isActive() || foe.isTamed() || foe.getTameProgress() > 0) {
+                    continue;
+                }
+                if (ally.intersects(foe)) {
+                    foe.setActive(false);
+                    ally.onBattleVictory();
+                    ctx.sound().playStomp();
+                    camera.triggerShake(1.3, 0.10);
+                    Particle.spawnSparkles(particles, rng, foe.getCenterX(), foe.getCenterY(), Palette.TAME_PINK, 10);
+                    Particle.spawnSparkles(particles, rng, foe.getCenterX(), foe.getCenterY(), Palette.TEXT_GOLD, 6);
+                    Particle.spawnLeaves(particles, rng, foe.getCenterX(), foe.getCenterY(), 6);
+                    break;
+                }
+            }
+        }
+    }
+
+    private void clearAttackCharges() {
+        chargingPrimary = false;
+        primaryHoldTimer = 0;
+        primaryFiredStraight = false;
+        chargingVine = false;
+        vineHoldTimer = 0;
+        vineFiredStraight = false;
+    }
+
+    private void handleHeroSpecialAttacks(double dt, InputState input) {
+        boolean facingLeft = player.isFacingLeft();
+        int aimY = input.isUpHeld() ? -1 : (input.isDownHeld() ? 1 : 0);
+        lastAimY = aimY;
+        double spawnX;
+        double spawnY;
+        if (aimY < 0) {
+            spawnX = player.getCenterX() - 4;
+            spawnY = player.getY() - (player.isMounted() ? 14 : 8);
+        } else if (aimY > 0) {
+            spawnX = player.getCenterX() - 4;
+            spawnY = player.getY() + player.getHeight() + 1;
+        } else {
+            spawnX = facingLeft ? player.getX() - 7 : player.getX() + player.getWidth() + 1;
+            spawnY = player.getCenterY() - (player.isMounted() ? 8 : 4);
+        }
+        boolean isFox = ctx.heroKind() == SpriteBank.HeroKind.FOX;
+
+        // 1. Primary elemental slot ([F] / [J]): Fox Fireball OR Frog Water Shot
+        //    Hold Up = Up, Hold Down = Down, Horizontal Tap = Short Arc, Hold = Straight!
+        if (input.isFireJustPressed() && fireCooldown <= 0) {
+            chargingPrimary = true;
+            primaryHoldTimer = 0;
+            primaryFiredStraight = false;
+        }
+        if (chargingPrimary) {
+            if (input.isFireHeld()) {
+                primaryHoldTimer += dt;
+                if (primaryHoldTimer >= HOLD_STRAIGHT_THRESHOLD && !primaryFiredStraight) {
+                    firePrimaryElemental(isFox, spawnX, spawnY, facingLeft, aimY, true);
+                    primaryFiredStraight = true;
+                    chargingPrimary = false;
+                }
+            } else {
+                if (!primaryFiredStraight && fireCooldown <= 0) {
+                    firePrimaryElemental(isFox, spawnX, spawnY, facingLeft, aimY, false);
+                }
+                chargingPrimary = false;
+                primaryHoldTimer = 0;
+            }
+        }
+
+        // 2. Secondary slot ([E] / [K]):
+        //    Fox = Taming Orb (fires immediately in aimed direction!)
+        //    Frog = Grass Vine Shot (Up/Down/Arc/Straight!)
+        if (isFox) {
+            chargingVine = false;
+            vineHoldTimer = 0;
+            if (input.isTameJustPressed() && tameCooldown <= 0) {
+                projectiles.add(Projectile.createTamingOrb(spawnX, spawnY, facingLeft, aimY));
+                tameCooldown = TAME_COOLDOWN;
+                player.triggerCastJuice();
+                ctx.sound().playTameShot();
+                Particle.spawnSparkles(particles, rng, spawnX + 4, spawnY + 4, Palette.TAME_VIOLET, 8);
+            }
+        } else {
+            if (input.isTameJustPressed() && tameCooldown <= 0) {
+                chargingVine = true;
+                vineHoldTimer = 0;
+                vineFiredStraight = false;
+            }
+            if (chargingVine) {
+                if (input.isTameHeld()) {
+                    vineHoldTimer += dt;
+                    if (vineHoldTimer >= HOLD_STRAIGHT_THRESHOLD && !vineFiredStraight) {
+                        fireVineShot(spawnX, spawnY, facingLeft, aimY, true);
+                        vineFiredStraight = true;
+                        chargingVine = false;
+                    }
+                } else {
+                    if (!vineFiredStraight && tameCooldown <= 0) {
+                        fireVineShot(spawnX, spawnY, facingLeft, aimY, false);
+                    }
+                    chargingVine = false;
+                    vineHoldTimer = 0;
+                }
+            }
+        }
+    }
+
+    private void firePrimaryElemental(boolean isFox, double spawnX, double spawnY, boolean facingLeft, int aimY, boolean straight) {
+        if (isFox) {
+            projectiles.add(Projectile.createFireball(spawnX, spawnY, facingLeft, aimY, straight));
+            ctx.sound().playFireball();
+            Particle.spawnSparkles(particles, rng, spawnX + 4, spawnY + 4, Palette.FIRE_ORANGE, straight ? 10 : 6);
+        } else {
+            projectiles.add(Projectile.createWaterShot(spawnX, spawnY, facingLeft, aimY, straight));
+            ctx.sound().playWaterShot();
+            Particle.spawnSparkles(particles, rng, spawnX + 4, spawnY + 4, Palette.WATER_SPLASH, straight ? 10 : 6);
+        }
+        fireCooldown = FIRE_COOLDOWN;
+        player.triggerCastJuice();
+    }
+
+    private void fireVineShot(double spawnX, double spawnY, boolean facingLeft, int aimY, boolean straight) {
+        projectiles.add(Projectile.createVineShot(spawnX, spawnY, facingLeft, aimY, straight));
+        tameCooldown = TAME_COOLDOWN;
+        player.triggerCastJuice();
+        ctx.sound().playVineShot();
+        Particle.spawnSparkles(particles, rng, spawnX + 4, spawnY + 4, Palette.LEAF_EMERALD, straight ? 10 : 6);
+    }
+
+    private void updateProjectiles(double dt) {
+        Iterator<Projectile> it = projectiles.iterator();
+        while (it.hasNext()) {
+            Projectile proj = it.next();
+            Projectile.TileReaction tileReaction = proj.update(dt, tileMap, particles, rng);
+
+            if (tileReaction.reaction() != TileMap.Reaction.NONE) {
+                handleSceneryReaction(tileReaction);
+            }
+
+            // Elemental interaction with Light Poles: Water turns OFF (+ saves checkpoint!), Fire turns ON!
+            if (proj.isActive() && (proj.getKind() == Projectile.Kind.WATER_SHOT || proj.getKind() == Projectile.Kind.FIREBALL)) {
+                for (LightPole pole : lightPoles) {
+                    if (!proj.intersects(pole)) {
+                        continue;
+                    }
+                    if (proj.getKind() == Projectile.Kind.WATER_SHOT && pole.turnOff()) {
+                        proj.consumeHit();
+                        saveRespawnAtPole(pole);
+                        int remaining = countLitPoles();
+                        Particle.spawnSparkles(particles, rng, pole.getCenterX(), pole.getY() + 4, Palette.STEAM, 14);
+                        Particle.spawnSparkles(particles, rng, pole.getCenterX(), pole.getY() + 4, Palette.WATER_SPLASH, 8);
+                        if (remaining == 0) {
+                            ctx.sound().playCheckpoint();
+                            showBanner("All Light Poles Out!", "Checkpoint saved — head to the Cozy Cabin!", 2.8);
+                        } else {
+                            ctx.sound().playSteam();
+                            showBanner("Light Pole Out! (" + remaining + " left)", "Checkpoint saved & fewer bugs will spawn!", 1.8);
+                        }
+                        break;
+                    } else if (proj.getKind() == Projectile.Kind.FIREBALL && pole.turnOn()) {
+                        proj.consumeHit();
+                        ctx.sound().playFireball();
+                        Particle.spawnSparkles(particles, rng, pole.getCenterX(), pole.getY() + 4, Palette.FIRE_ORANGE, 12);
+                        Particle.spawnSparkles(particles, rng, pole.getCenterX(), pole.getY() + 4, Palette.TEXT_GOLD, 8);
+                        showBanner(
+                            "Light Pole Re-Lit!",
+                            "A wild " + pole.getSpawnVariant().displayName() + " will spawn soon!",
+                            2.0
+                        );
+                        break;
+                    }
+                }
+            }
+
+            // Elemental interaction with Sky Clouds: Grass Vine Shot anchors as a platform, Fireball releases!
+            if (proj.isActive() && (proj.getKind() == Projectile.Kind.VINE_SHOT || proj.getKind() == Projectile.Kind.FIREBALL)) {
+                for (SkyCloud cloud : skyClouds) {
+                    if (!proj.intersects(cloud)) {
+                        continue;
+                    }
+                    if (proj.getKind() == Projectile.Kind.VINE_SHOT) {
+                        proj.consumeHit();
+                        cloud.wrapWithVines();
+                        ctx.sound().playVineWrap();
+                        Particle.spawnSparkles(particles, rng, cloud.getCenterX(), cloud.getCenterY(), Palette.LEAF_EMERALD, 14);
+                        Particle.spawnLeaves(particles, rng, cloud.getCenterX(), cloud.getCenterY(), 6);
+                        break;
+                    } else if (proj.getKind() == Projectile.Kind.FIREBALL && cloud.burnVines()) {
+                        proj.consumeHit();
+                        ctx.sound().playFireball();
+                        Particle.spawnSparkles(particles, rng, cloud.getCenterX(), cloud.getCenterY(), Palette.FIRE_ORANGE, 10);
+                        break;
+                    }
+                }
+            }
+
+            if (proj.isActive()) {
+                for (Critter beetle : critters) {
+                    if (!beetle.isActive() || beetle.isTamed()) {
+                        continue;
+                    }
+                    if (proj.intersects(beetle)) {
+                        proj.consumeHit();
+                        switch (proj.getKind()) {
+                            case FIREBALL, WATER_SHOT -> {
+                                Critter.HitOutcome outcome = beetle.takeElementalHit(proj.getElement());
+                                Color mainColor = proj.getElement().particleColor();
+                                switch (outcome) {
+                                    case SUPER_EFFECTIVE_KO -> {
+                                        ctx.sound().playSuperEffective();
+                                        camera.triggerShake(2.0, 0.14);
+                                        Particle.spawnSparkles(particles, rng, beetle.getCenterX(), beetle.getCenterY(), mainColor, 16);
+                                        Particle.spawnSparkles(particles, rng, beetle.getCenterX(), beetle.getCenterY(), Palette.SPARKLE_GOLD, 10);
+                                        Particle.spawnLeaves(particles, rng, beetle.getCenterX(), beetle.getCenterY(), 6);
+                                    }
+                                    case DEFEATED -> {
+                                        if (proj.getKind() == Projectile.Kind.WATER_SHOT) ctx.sound().playWaterSplash();
+                                        else ctx.sound().playStomp();
+                                        camera.triggerShake(1.4, 0.10);
+                                        Particle.spawnSparkles(particles, rng, beetle.getCenterX(), beetle.getCenterY(), mainColor, 12);
+                                        Particle.spawnLeaves(particles, rng, beetle.getCenterX(), beetle.getCenterY(), 5);
+                                    }
+                                    case DAMAGED -> {
+                                        ctx.sound().playStomp();
+                                        Particle.spawnSparkles(particles, rng, beetle.getCenterX(), beetle.getCenterY(), mainColor, 8);
+                                    }
+                                    case RESISTED -> {
+                                        ctx.sound().playResist();
+                                        Particle.spawnSparkles(particles, rng, beetle.getCenterX(), beetle.getCenterY(), Palette.STEAM, 8);
+                                    }
+                                }
+                            }
+                            case VINE_SHOT -> {
+                                boolean defeated = beetle.applyElementalVineWrap();
+                                if (defeated) {
+                                    ctx.sound().playSuperEffective();
+                                    camera.triggerShake(1.7, 0.12);
+                                    Particle.spawnSparkles(particles, rng, beetle.getCenterX(), beetle.getCenterY(), Palette.LEAF_EMERALD, 16);
+                                    Particle.spawnSparkles(particles, rng, beetle.getCenterX(), beetle.getCenterY(), Palette.SPARKLE_GOLD, 8);
+                                } else {
+                                    ctx.sound().playVineWrap();
+                                    Particle.spawnSparkles(particles, rng, beetle.getCenterX(), beetle.getCenterY(), Palette.LEAF_EMERALD, 12);
+                                    Particle.spawnLeaves(particles, rng, beetle.getCenterX(), beetle.getCenterY(), 6);
+                                }
+                            }
+                            case TAMING_ORB -> {
+                                TamingStats stats = TamingStats.forCrystals(tamingCrystals);
+                                int activeAllies = getActiveAllies().size();
+                                boolean hasSlot = activeAllies < stats.maxSlots();
+                                boolean nowTamed = beetle.applyTamePulse(proj.getPower(), hasSlot);
+
+                                if (nowTamed) {
+                                    tamedFriends++;
+                                    ctx.sound().playTamed();
+                                    Particle.spawnSparkles(particles, rng, beetle.getCenterX(), beetle.getCenterY(), Palette.TAME_PINK, 14);
+                                    Particle.spawnSparkles(particles, rng, beetle.getCenterX(), beetle.getCenterY(), Palette.TAME_VIOLET, 8);
+                                    showBanner(
+                                        beetle.getVariant().displayName() + " Joined You!",
+                                        "Press [V] to Ride (" + beetle.getVariant().mountTag() + ")! Slots: " + (activeAllies + 1) + "/" + stats.maxSlots(),
+                                        2.4
+                                    );
+                                } else if (!hasSlot) {
+                                    ctx.sound().playCrystal();
+                                    Particle.spawnSparkles(particles, rng, beetle.getCenterX(), beetle.getCenterY(), Palette.TAME_VIOLET, 8);
+                                    String sub = stats.maxSlots() < TamingStats.MAX_SLOTS_CAP
+                                        ? "Collect Taming Crystals for up to 3 slots!"
+                                        : "Max 3 allies active!";
+                                    showBanner("Ally Slots Full (" + activeAllies + "/" + stats.maxSlots() + ")", sub, 1.9);
+                                } else {
+                                    ctx.sound().playCrystal();
+                                    Particle.spawnSparkles(particles, rng, beetle.getCenterX(), beetle.getCenterY(), Palette.TAME_VIOLET, 8);
+                                }
+                            }
+                        }
+                        break;
+                    }
+                }
+            }
+
+            if (!proj.isActive()) {
+                if (proj.didHitWall()) {
+                    Color puff = switch (proj.getKind()) {
+                        case FIREBALL -> Palette.FIRE_ORANGE;
+                        case TAMING_ORB -> Palette.TAME_VIOLET;
+                        case WATER_SHOT -> Palette.WATER_SPLASH;
+                        case VINE_SHOT -> Palette.LEAF_EMERALD;
+                    };
+                    Particle.spawnSparkles(particles, rng, proj.getCenterX(), proj.getCenterY(), puff, 6);
+                }
+                it.remove();
+            }
+        }
+    }
+
+    private void handleSceneryReaction(Projectile.TileReaction tr) {
+        double x = tr.worldX();
+        double y = tr.worldY();
+        switch (tr.reaction()) {
+            case BUSH_IGNITED -> {
+                ctx.sound().playFireball();
+                Particle.spawnSparkles(particles, rng, x, y, Palette.FIRE_ORANGE, 12);
+                Particle.spawnSparkles(particles, rng, x, y, Palette.FIRE_GOLD, 6);
+            }
+            case FIRE_EXTINGUISHED -> {
+                ctx.sound().playSteam();
+                Particle.spawnSparkles(particles, rng, x, y, Palette.STEAM, 14);
+                Particle.spawnSparkles(particles, rng, x, y, Palette.WATER_SPLASH, 6);
+            }
+            case MAGMA_SOLIDIFIED -> {
+                ctx.sound().playSteam();
+                camera.triggerShake(1.4, 0.10);
+                Particle.spawnSparkles(particles, rng, x, y, Palette.STEAM, 12);
+                Particle.spawnSparkles(particles, rng, x, y, Palette.OBSIDIAN_SPARK, 10);
+            }
+            case WATER_FROZEN -> {
+                ctx.sound().playFreeze();
+                Particle.spawnSparkles(particles, rng, x, y, Palette.ICE_FROST, 14);
+                Particle.spawnSparkles(particles, rng, x, y, Palette.WATER_SPLASH, 6);
+            }
+            case ICE_MELTED -> {
+                ctx.sound().playWaterSplash();
+                Particle.spawnSparkles(particles, rng, x, y, Palette.WATER_SPLASH, 10);
+                Particle.spawnSparkles(particles, rng, x, y, Palette.STEAM, 8);
+            }
+            case ICE_EVAPORATED -> {
+                ctx.sound().playSteam();
+                Particle.spawnSparkles(particles, rng, x, y, Palette.STEAM, 14);
+                Particle.spawnSparkles(particles, rng, x, y, Palette.ICE_FROST, 6);
+            }
+            case BLOCK_VINED -> {
+                ctx.sound().playVineWrap();
+                Particle.spawnSparkles(particles, rng, x, y, Palette.LEAF_EMERALD, 12);
+                Particle.spawnLeaves(particles, rng, x, y, 6);
+            }
+            case VINED_BLOCK_DESTROYED -> {
+                ctx.sound().playShatter();
+                camera.triggerShake(2.2, 0.14);
+                Particle.spawnSparkles(particles, rng, x, y, Palette.FIRE_ORANGE, 14);
+                Particle.spawnSparkles(particles, rng, x, y, Palette.FIRE_GOLD, 8);
+                Particle.spawnSparkles(particles, rng, x, y, Palette.OBSIDIAN_SPARK, 8);
+            }
+            case NONE -> {}
+        }
+    }
+
+    private void respawnAtCheckpoint(boolean playHurtSound) {
+        if (playHurtSound) {
+            ctx.sound().playHurt();
+        }
+        player.respawnAt(respawnPoint.x, respawnPoint.y);
+        Particle.spawnLeaves(particles, rng, respawnPoint.x + 5, respawnPoint.y + 6, 10);
+    }
+
+    private void updateParticles(double dt) {
+        Iterator<Particle> it = particles.iterator();
+        while (it.hasNext()) {
+            if (!it.next().update(dt)) {
+                it.remove();
+            }
+        }
+    }
+
+    @Override
+    public void render(Graphics2D g) {
+        int w = GameContext.LOGICAL_WIDTH;
+        int h = GameContext.LOGICAL_HEIGHT;
+        int camX = camera.getRenderX();
+        int camY = camera.getRenderY();
+
+        // 1. Parallax forest / lagoon backdrop
+        bg.render(g, camera.getX(), tileMap.getLevelData().theme());
+
+        // 2. World tiles (including animated lagoon water) & cozy cabin
+        tileMap.render(g, ctx.sprites(), camX, camY, w, h);
+
+        // 3. Sky Clouds, Light Poles, collectibles, unmounted critters, projectiles, hero (+ mount), particles
+        for (SkyCloud cloud : skyClouds) {
+            cloud.render(g, ctx.sprites(), camX, camY);
+        }
+        for (LightPole pole : lightPoles) {
+            pole.render(g, ctx.sprites(), camX, camY);
+        }
+        for (Collectible item : collectibles) {
+            item.render(g, ctx.sprites(), camX, camY);
+        }
+        for (Critter beetle : critters) {
+            if (!beetle.isMounted()) {
+                beetle.render(g, ctx.sprites(), camX, camY);
+            }
+        }
+        for (Projectile proj : projectiles) {
+            proj.render(g, ctx.sprites(), camX, camY);
+        }
+
+        player.render(g, ctx.sprites(), ctx.sprites().hero(ctx.heroKind()), camX, camY);
+
+        // Subtle glowing charge glint in aimed direction (Left/Right/Up/Down) while holding
+        if (chargingPrimary || chargingVine) {
+            boolean left = player.isFacingLeft();
+            int gx;
+            int gy;
+            if (lastAimY < 0) {
+                gx = (int) Math.round(player.getCenterX()) - camX;
+                gy = (int) Math.round(player.getY() - (player.isMounted() ? 10 : 4)) - camY;
+            } else if (lastAimY > 0) {
+                gx = (int) Math.round(player.getCenterX()) - camX;
+                gy = (int) Math.round(player.getY() + player.getHeight() + 4) - camY;
+            } else {
+                gx = (int) Math.round(left ? player.getX() - 4 : player.getX() + player.getWidth() + 4) - camX;
+                gy = (int) Math.round(player.getCenterY() - (player.isMounted() ? 7 : 2)) - camY;
+            }
+            double ratio = Math.min(1.0, (chargingPrimary ? primaryHoldTimer : vineHoldTimer) / HOLD_STRAIGHT_THRESHOLD);
+            int r = 2 + (int) Math.round(ratio * 4);
+            Color glow = chargingVine
+                ? Palette.LEAF_EMERALD
+                : (ctx.heroKind() == SpriteBank.HeroKind.FOX ? Palette.FIRE_GOLD : Palette.WATER_SPLASH);
+            g.setColor(new Color(glow.getRed(), glow.getGreen(), glow.getBlue(), 185));
+            g.fillOval(gx - r, gy - r, r * 2, r * 2);
+        }
+
+        for (Particle particle : particles) {
+            particle.render(g, camX, camY);
+        }
+
+        // 4. Cozy pixel HUD bar
+        renderHud(g, w);
+
+        // 5. Stage intro / upgrade / mount / revive / clear banner
+        if (bannerTimer > 0) {
+            renderBanner(g, w, h);
+        }
+
+        // 6. Pause overlay
+        if (paused) {
+            renderPauseOverlay(g, w, h);
+        }
+    }
+
+    private void renderHud(Graphics2D g, int w) {
+        g.setColor(new Color(32, 20, 38, 165));
+        g.fillRect(0, 0, w, 17);
+        g.setColor(new Color(255, 224, 130, 120));
+        g.drawLine(0, 17, w, 17);
+
+        // Hearts (top-left)
+        for (int i = 0; i < player.getMaxHearts(); i++) {
+            var heart = i < player.getHearts() ? ctx.sprites().heartFull : ctx.sprites().heartEmpty;
+            g.drawImage(heart.image(), 4 + i * 11, 4, null);
+        }
+
+        // Light Poles remaining (MAIN GOAL!) & Acorns
+        g.setFont(HUD_FONT);
+        int litCount = countLitPoles();
+        int totalPoles = lightPoles.size();
+        var poleIcon = litCount > 0 ? ctx.sprites().miniLightPoleOn : ctx.sprites().miniLightPoleOff;
+        g.drawImage(poleIcon.image(), 40, 5, null);
+        drawShadowText(g, litCount + "/" + totalPoles, 49, 12, litCount == 0 ? Palette.TEXT_MINT : Palette.TEXT_GOLD);
+
+        g.drawImage(ctx.sprites().miniAcorn.image(), 75, 5, null);
+        drawShadowText(g, String.valueOf(totalAcorns), 84, 12, Palette.TEXT_CREAM);
+
+        // Ally Taming Slots (1..3 unlocked via crystals) + Crystal counter
+        TamingStats taming = TamingStats.forCrystals(tamingCrystals);
+        int activeAllies = getActiveAllies().size();
+        int slotStartX = 102;
+        for (int i = 0; i < TamingStats.MAX_SLOTS_CAP; i++) {
+            int sx = slotStartX + i * 8;
+            if (i < activeAllies) {
+                g.setColor(Palette.OUTLINE);
+                g.fillRect(sx - 1, 5, 7, 7);
+                g.drawImage(ctx.sprites().miniHeart.image(), sx, 6, null);
+            } else if (i < taming.maxSlots()) {
+                g.setColor(Palette.OUTLINE);
+                g.fillRect(sx - 1, 5, 7, 7);
+                g.setColor(Palette.TEXT_VIOLET);
+                g.drawRect(sx, 6, 4, 4);
+            } else {
+                g.setColor(new Color(140, 115, 160, 115));
+                g.fillRect(sx + 1, 7, 3, 3);
+            }
+        }
+
+        g.drawImage(ctx.sprites().miniCrystal.image(), 130, 5, null);
+        drawShadowText(g, String.valueOf(tamingCrystals), 139, 12, Palette.TEXT_VIOLET);
+
+        // Mount ability / Fox power / ride prompt (right)
+        g.setFont(SMALL_FONT);
+        String rightInfo;
+        Color rightColor = Palette.TEXT_CREAM;
+        if (player.isMounted()) {
+            Critter mount = player.getMountedAlly();
+            rightInfo = "[V]" + mount.getVariant().mountTag() + " HP:" + mount.getAllyHp() + "/" + Critter.MAX_ALLY_HP;
+            rightColor = mount.getStaminaRatio() <= 0.25 ? Palette.TEXT_CORAL : Palette.TAME_PINK;
+        } else if (findNearestMountableAlly() != null) {
+            rightInfo = (ctx.heroKind() == SpriteBank.HeroKind.FOX)
+                ? "[V]Ride! [E]Fire [Q]Tame"
+                : "[V]Ride! [E]Water [Q]Vine";
+            rightColor = Palette.TEXT_MINT;
+        } else if (ctx.heroKind() == SpriteBank.HeroKind.FOX) {
+            rightInfo = "[E]Fire [Q]Tame [V]Ride";
+        } else {
+            rightInfo = "[E]Water [Q]Vine [V]Ride";
+            rightColor = Palette.WATER_SPLASH;
+        }
+        FontMetrics fm = g.getFontMetrics();
+        drawShadowText(g, rightInfo, w - fm.stringWidth(rightInfo) - 5, 11, rightColor);
+    }
+
+    private void renderBanner(Graphics2D g, int w, int h) {
+        float alpha = (float) Math.min(1.0, bannerTimer * 1.4);
+        int bgAlpha = (int) (190 * alpha);
+        int boxW = 266;
+        int boxH = 38;
+        int x = (w - boxW) / 2;
+        int y = (h - boxH) / 2 - 22;
+
+        g.setColor(new Color(36, 24, 42, bgAlpha));
+        g.fillRoundRect(x, y, boxW, boxH, 8, 8);
+        g.setColor(new Color(255, 224, 130, (int) (230 * alpha)));
+        g.drawRoundRect(x, y, boxW, boxH, 8, 8);
+
+        g.setFont(BANNER_FONT);
+        drawCenteredText(g, bannerTitle, w / 2, y + 17, Palette.TEXT_GOLD);
+        g.setFont(SMALL_FONT);
+        drawCenteredText(g, bannerSubtitle, w / 2, y + 30, Palette.TEXT_CREAM);
+    }
+
+    private void renderPauseOverlay(Graphics2D g, int w, int h) {
+        g.setColor(new Color(20, 14, 28, 165));
+        g.fillRect(0, 0, w, h);
+
+        int boxW = 228;
+        int boxH = 98;
+        int x = (w - boxW) / 2;
+        int y = (h - boxH) / 2;
+
+        g.setColor(Palette.UI_BG);
+        g.fillRoundRect(x, y, boxW, boxH, 8, 8);
+        g.setColor(Palette.UI_BORDER);
+        g.drawRoundRect(x, y, boxW, boxH, 8, 8);
+
+        g.setFont(BANNER_FONT);
+        drawCenteredText(g, "PAUSED", w / 2, y + 19, Palette.TEXT_GOLD);
+
+        g.setFont(SMALL_FONT);
+        drawCenteredText(g, "P / ESC : Resume   R : Respawn", w / 2, y + 34, Palette.TEXT_CREAM);
+        drawCenteredText(g, "Fox: [E] Fire [Q] Tame | Frog: Water/Vine", w / 2, y + 46, Palette.FIRE_GOLD);
+        drawCenteredText(g, "Tap=Arc  Hold=Straight  W/Up/S/Down=Aim", w / 2, y + 58, Palette.SPARKLE_GOLD);
+        drawCenteredText(g, "Mid-air Down : Ground Slam (Break Brick/Ice)", w / 2, y + 70, Palette.WATER_MINT);
+        drawCenteredText(g, "V / Shift : Ride (2xJump / Fly / Water)", w / 2, y + 82, Palette.TAME_PINK);
+        drawCenteredText(g, "C : Swap Hero   T : Title", w / 2, y + 93, Palette.TEXT_CORAL);
+    }
+
+    private static void drawShadowText(Graphics2D g, String text, int x, int y, Color color) {
+        g.setColor(Palette.OUTLINE);
+        g.drawString(text, x + 1, y + 1);
+        g.setColor(color);
+        g.drawString(text, x, y);
+    }
+
+    private static void drawCenteredText(Graphics2D g, String text, int cx, int y, Color color) {
+        FontMetrics fm = g.getFontMetrics();
+        drawShadowText(g, text, cx - fm.stringWidth(text) / 2, y, color);
+    }
+}
