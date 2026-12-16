@@ -7,7 +7,6 @@ import com.acornhop.world.TileMap;
 import com.acornhop.world.TileType;
 
 import java.awt.Graphics2D;
-import java.util.List;
 
 /**
  * Playable cozy woodland hero (Pip the Fox or Bramble the Frog).
@@ -167,10 +166,6 @@ public final class Player extends Entity {
     }
 
     public UpdateEvents update(double dt, InputState input, TileMap map) {
-        return update(dt, input, map, List.of());
-    }
-
-    public UpdateEvents update(double dt, InputState input, TileMap map, List<SkyCloud> clouds) {
         animTime += dt;
         if (invulnTimer > 0) {
             invulnTimer = Math.max(0, invulnTimer - dt);
@@ -310,7 +305,7 @@ public final class Player extends Entity {
         moveHorizontal(dt, map);
 
         boolean wasOnGround = onGround;
-        VerticalResult vRes = moveVertical(dt, map, clouds, isWaterMount);
+        VerticalResult vRes = moveVertical(dt, map, isWaterMount);
         boolean landed = !wasOnGround && onGround && !vRes.slammed;
         if (landed) {
             squashX = 1.24;
@@ -404,7 +399,7 @@ public final class Player extends Entity {
         static final VerticalResult NONE = new VerticalResult(false, null, 0, 0);
     }
 
-    private VerticalResult moveVertical(double dt, TileMap map, List<SkyCloud> clouds, boolean waterWalker) {
+    private VerticalResult moveVertical(double dt, TileMap map, boolean waterWalker) {
         double prevBottom = y + height;
         y += vy * dt;
         onGround = false;
@@ -459,29 +454,6 @@ public final class Player extends Entity {
                     onGround = true;
                     onWaterSurface = hitsWaterWalk;
                     break;
-                }
-            }
-
-            // One-way landing on vine-wrapped Sky Clouds!
-            if (!onGround && clouds != null) {
-                for (SkyCloud cloud : clouds) {
-                    if (!cloud.isSolidPlatform()) {
-                        continue;
-                    }
-                    boolean overlapX = (x + width - 1) > cloud.getX() && (x + 1) < (cloud.getX() + cloud.getWidth());
-                    double cloudTop = cloud.getY();
-                    if (overlapX && prevBottom <= cloudTop + 5.0 && (y + height) >= cloudTop) {
-                        y = cloudTop - height;
-                        vy = 0;
-                        onGround = true;
-                        if (groundSlamming) {
-                            groundSlamming = false;
-                            squashX = 1.32;
-                            squashY = 0.72;
-                            return new VerticalResult(true, null, 0, 0);
-                        }
-                        break;
-                    }
                 }
             }
         } else {
