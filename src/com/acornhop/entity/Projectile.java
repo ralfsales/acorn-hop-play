@@ -41,13 +41,13 @@ public final class Projectile extends Entity {
         public static final TileReaction NONE = new TileReaction(TileMap.Reaction.NONE, 0, 0);
     }
 
-    // Compact short lobbed horizontal arc (half of previous shoot distance)
+    // Short horizontal lobbed arc that can still fall far down onto lower platforms!
     private static final double ARC_SPEED = 85.0;
     private static final double ARC_INIT_VY = -44.0;
     private static final double ARC_GRAVITY = 520.0;
-    private static final double ARC_MAX_RANGE = 41.0;
+    private static final double ARC_MAX_RANGE = 190.0;
 
-    // Straight held shot & Up/Down vertical shots (half of previous shoot distance)
+    // Straight held shot & Up/Down vertical shots (kept compact as before)
     private static final double STRAIGHT_SPEED = 205.0;
     private static final double STRAIGHT_MAX_RANGE = 78.0;
     private static final double VERTICAL_TAP_RANGE = 56.0;
@@ -158,6 +158,10 @@ public final class Projectile extends Entity {
         double stepY;
         if (arcMode) {
             vy = Math.min(260.0, vy + ARC_GRAVITY * dt);
+            // Gentle air drag while descending keeps horizontal spread tight while falling onto lower platforms!
+            if (vy > 40.0) {
+                vx *= Math.max(0.0, 1.0 - 2.2 * dt);
+            }
             stepY = vy * dt;
         } else if (kind == Kind.TAMING_ORB && !vertical) {
             stepY = Math.sin(animTime * 16.0) * 14.0 * dt;
