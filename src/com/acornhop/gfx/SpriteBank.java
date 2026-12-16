@@ -82,8 +82,6 @@ public final class SpriteBank {
     public final PixelSprite lightPoleOff;
     public final PixelSprite lightPoleOn;
     public final PixelSprite cozyCabin;
-    public final PixelSprite cloudFree;
-    public final PixelSprite cloudWrapped;
 
     // Hero special attack projectiles (Fox: Fire/Tame, Frog: Water/Vine)
     public final PixelSprite fireball0;
@@ -151,8 +149,6 @@ public final class SpriteBank {
         this.lightPoleOff = buildLightPole(p, false);
         this.lightPoleOn = buildLightPole(p, true);
         this.cozyCabin = buildCabin(p);
-        this.cloudFree = buildSkyCloud(p, false);
-        this.cloudWrapped = buildSkyCloud(p, true);
 
         this.fireball0 = buildFireball(p, false);
         this.fireball1 = buildFireball(p, true);
@@ -1411,39 +1407,6 @@ public final class SpriteBank {
             ".kkkkkkkkkkkkkkkkkkkkkkkkkkkkkk."
         };
         return new PixelSprite(rows, p);
-    }
-
-    private static PixelSprite buildSkyCloud(Map<Character, Color> p, boolean wrapped) {
-        // 32x12 fluffy interactive sky cloud (free drifting vs vine-wrapped solid platform!)
-        String[] free = {
-            "........uuuuuu..uuuuuu..........",
-            "......uuwwwwwwuuwwwwwwuu........",
-            "....uuwwwwwwwwwwwwwwwwwwuu......",
-            "...uwwwwwwwwwwwwwwwwwwwwwwuu....",
-            ".uuwwwwwwwwwwwwwwwwwwwwwwwwwuu..",
-            "uwwwwwwwwwwwwwwwwwwwwwwwwwwwwwu.",
-            "uwwwwwwwwwwwwwwwwwwwwwwwwwwwwwuu",
-            "uwwLwwwwwwwwwwwwwwwwwwwwwwwLwwwu",
-            ".uLLLwwwwwwwwwwwwwwwwwwwwwLLLLu.",
-            "..uLLLLLLLLLLLLLLLLLLLLLLLLLLu..",
-            "...uuuuuuuuuuuuuuuuuuuuuuuuuu...",
-            "................................"
-        };
-        String[] vined = {
-            "........kkkkkk..kkkkkk..........",
-            "......kkwwGGwwkkwwGGwwkk........",
-            "....kkwwGGggGwwwGggGGwwwkk......",
-            "...kwwwGggeeGGwGGeeegGwwwwkk....",
-            ".kkwwGggGwwwGggGGwwwGggfwwwwkk..",
-            "kwwwGgGwwwwwwGgGwwwwwwGgGwwwwwk.",
-            "kwwGgeGwwwwwwGegwwwwwwGgeGwwwwkk",
-            "kwwGggGwwwwwwGggwwwwwwGggGwwwwwk",
-            ".kLLGgeGwwwwGgeGwwwwwGgeGLLLLLk.",
-            "..kLLGggGGGGggGLLGggGGggGLLLLk..",
-            "...kkkGGGGGGGGGkkGGGGGGGkkkkk...",
-            "......kkkkkkkkk..kkkkkkk........"
-        };
-        return new PixelSprite(wrapped ? vined : free, p);
     }
 
     private static PixelSprite buildHeart(Map<Character, Color> p, boolean full) {
