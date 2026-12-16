@@ -9,7 +9,6 @@ import com.acornhop.entity.LightPole;
 import com.acornhop.entity.Particle;
 import com.acornhop.entity.Player;
 import com.acornhop.entity.Projectile;
-import com.acornhop.entity.SkyCloud;
 import com.acornhop.gfx.BackgroundRenderer;
 import com.acornhop.gfx.Palette;
 import com.acornhop.gfx.SpriteBank;
@@ -59,7 +58,6 @@ public final class PlayingState implements GameState {
     private List<Collectible> collectibles = new ArrayList<>();
     private List<Critter> critters = new ArrayList<>();
     private List<LightPole> lightPoles = new ArrayList<>();
-    private List<SkyCloud> skyClouds = new ArrayList<>();
     private final List<Projectile> projectiles = new ArrayList<>();
     private final List<Particle> particles = new ArrayList<>();
 
@@ -113,7 +111,6 @@ public final class PlayingState implements GameState {
         this.collectibles = tileMap.createCollectibles();
         this.critters = tileMap.createCritters();
         this.lightPoles = tileMap.createLightPoles();
-        this.skyClouds = tileMap.createSkyClouds();
         this.projectiles.clear();
         this.particles.clear();
         clearAttackCharges();
@@ -314,13 +311,8 @@ public final class PlayingState implements GameState {
             handleMountToggle();
         }
 
-        // Update interactive drifting / vine-anchored sky clouds before hero physics
-        for (SkyCloud cloud : skyClouds) {
-            cloud.update(dt);
-        }
-
         // Update hero & react to physics / mount ability events
-        Player.UpdateEvents events = player.update(dt, input, tileMap, skyClouds);
+        Player.UpdateEvents events = player.update(dt, input, tileMap);
         if (events.jumped()) {
             ctx.sound().playJump();
             Particle.spawnDust(particles, rng, player.getCenterX(), player.getY() + player.getHeight(), 5);
@@ -772,28 +764,6 @@ public final class PlayingState implements GameState {
                 }
             }
 
-            // Elemental interaction with Sky Clouds: Grass Vine Shot anchors as a platform, Fireball releases!
-            if (proj.isActive() && (proj.getKind() == Projectile.Kind.VINE_SHOT || proj.getKind() == Projectile.Kind.FIREBALL)) {
-                for (SkyCloud cloud : skyClouds) {
-                    if (!proj.intersects(cloud)) {
-                        continue;
-                    }
-                    if (proj.getKind() == Projectile.Kind.VINE_SHOT) {
-                        proj.consumeHit();
-                        cloud.wrapWithVines();
-                        ctx.sound().playVineWrap();
-                        Particle.spawnSparkles(particles, rng, cloud.getCenterX(), cloud.getCenterY(), Palette.LEAF_EMERALD, 14);
-                        Particle.spawnLeaves(particles, rng, cloud.getCenterX(), cloud.getCenterY(), 6);
-                        break;
-                    } else if (proj.getKind() == Projectile.Kind.FIREBALL && cloud.burnVines()) {
-                        proj.consumeHit();
-                        ctx.sound().playFireball();
-                        Particle.spawnSparkles(particles, rng, cloud.getCenterX(), cloud.getCenterY(), Palette.FIRE_ORANGE, 10);
-                        break;
-                    }
-                }
-            }
-
             if (proj.isActive()) {
                 for (Critter beetle : critters) {
                     if (!beetle.isActive() || beetle.isTamed()) {
@@ -973,10 +943,7 @@ public final class PlayingState implements GameState {
         // 2. World tiles (including animated lagoon water) & cozy cabin
         tileMap.render(g, ctx.sprites(), camX, camY, w, h);
 
-        // 3. Sky Clouds, Light Poles, collectibles, unmounted critters, projectiles, hero (+ mount), particles
-        for (SkyCloud cloud : skyClouds) {
-            cloud.render(g, ctx.sprites(), camX, camY);
-        }
+        // 3. Light Poles, collectibles, unmounted critters, projectiles, hero (+ mount), particles
         for (LightPole pole : lightPoles) {
             pole.render(g, ctx.sprites(), camX, camY);
         }
