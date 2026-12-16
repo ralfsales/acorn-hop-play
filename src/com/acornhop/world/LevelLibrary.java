@@ -4,10 +4,9 @@ import java.util.List;
 
 /**
  * Handcrafted cozy stages — no mushrooms!
- *  - Main Goal: Find and turn OFF all 3-5 Light Poles ('L'/'Y'/'Z') using Water [E as Frog]
- *    hidden behind Bushes ('V'), Ice Blocks ('I'), and Magma ('K').
- *  - Secret Sky Areas: Hit drifting Sky Clouds ('C') with Frog's Grass Vine Shot [Q] to anchor
- *    them as solid vine-wrapped platforms and reach secret sky treasure perches!
+ * Main Goal: Find and turn OFF all 3-5 Light Poles ('L'/'Y'/'Z') using Water [E as Frog]
+ * hidden behind Bushes ('V'), Ice Blocks ('I'), and Magma ('K'). Need a fresh ally?
+ * Re-light any pole with Fire [E as Fox] to spawn a bug!
  */
 public final class LevelLibrary {
 
@@ -26,7 +25,7 @@ public final class LevelLibrary {
             ".............A.T.A..............................A.A.T...............",
             "............=======............................=======..............",
             ".........................F..........................................",
-            "...........A.T....C....=====................F....C..................",
+            "...........A.T.........=====................F.......................",
             "..........=====...........................=====........A.T..........",
             "......T..........A.A..........I.Y.I...................=====....F....",
             ".....===........=====..E.....=======.....===.......A...........=====",
@@ -39,7 +38,7 @@ public final class LevelLibrary {
         };
         return new LevelData(
             "1-1  Sunlit Glade",
-            "Douse all 3 Light Poles! Vine-wrap sky clouds [Q as Frog] for secrets!",
+            "Douse all 3 Light Poles with Water [E as Frog] to calm the glade!",
             LevelData.Theme.SUNLIT,
             rows
         );
@@ -54,7 +53,7 @@ public final class LevelLibrary {
             ".......A.T.A..................................A.A.T.....................",
             "......=======................................=======....................",
             "...................F.....................................F..............",
-            "............C....=====..........................C......=====............",
+            ".................=====.................................=====............",
             "..........A.T...................V.Y.V.......A.A.......===...............",
             ".........=====..........A.A....=======.....=====.....I.Y.I..............",
             "....T........E.........=====......F.................=======....A.A......",
@@ -67,7 +66,7 @@ public final class LevelLibrary {
         };
         return new LevelData(
             "1-2  Firefly Canopy",
-            "Douse all 4 Light Poles! Vine-wrap drifting clouds to reach sky loot!",
+            "Douse all 4 Light Poles! Solidify Magma & shatter Ice to reach them!",
             LevelData.Theme.TWILIGHT,
             rows
         );
@@ -82,7 +81,7 @@ public final class LevelLibrary {
             ".............A.T.A....................................A.A.T.................",
             "............=======..............................F...=======................",
             "......................F........................=====........................",
-            "..............C.....=====...............................C..........F........",
+            "....................=====..........................................F........",
             "...........A.A......................A.T....V.Y.V.................=====......",
             "..........=====............W.......=====..=======...E.......................",
             "...........................................A.A.............A.T..............",
@@ -95,7 +94,7 @@ public final class LevelLibrary {
         };
         return new LevelData(
             "1-3  Lilypad Lagoon",
-            "Douse all 5 Light Poles & vine-wrap clouds to reach secret sky treasure!",
+            "Douse all 5 Light Poles! Need a mount? Re-light a pole with Fire!",
             LevelData.Theme.LAGOON,
             rows
         );

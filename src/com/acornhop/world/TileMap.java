@@ -4,7 +4,6 @@ import com.acornhop.core.ElementType;
 import com.acornhop.entity.Collectible;
 import com.acornhop.entity.Critter;
 import com.acornhop.entity.LightPole;
-import com.acornhop.entity.SkyCloud;
 import com.acornhop.gfx.PixelSprite;
 import com.acornhop.gfx.SpriteBank;
 
@@ -49,7 +48,6 @@ public final class TileMap {
     private final List<Collectible> initialCollectibles = new ArrayList<>();
     private final List<Critter> initialCritters = new ArrayList<>();
     private final List<LightPole> initialLightPoles = new ArrayList<>();
-    private final List<SkyCloud> initialSkyClouds = new ArrayList<>();
 
     private final Map<Long, Double> burnTimers = new HashMap<>();
     private double animTime;
@@ -101,10 +99,6 @@ public final class TileMap {
             }
             case 'T' -> {
                 initialCollectibles.add(new Collectible(wx, wy, Collectible.Type.TAMING_CRYSTAL));
-                yield TileType.AIR;
-            }
-            case 'C' -> {
-                initialSkyClouds.add(new SkyCloud(wx - 8, wy + 2));
                 yield TileType.AIR;
             }
             // Elemental Hopper Beetles (Green=Grass, Red=Fire, Blue=Water)
@@ -365,12 +359,6 @@ public final class TileMap {
     public List<LightPole> createLightPoles() {
         List<LightPole> copy = new ArrayList<>(initialLightPoles.size());
         for (LightPole pole : initialLightPoles) copy.add(pole.copy());
-        return copy;
-    }
-
-    public List<SkyCloud> createSkyClouds() {
-        List<SkyCloud> copy = new ArrayList<>(initialSkyClouds.size());
-        for (SkyCloud cloud : initialSkyClouds) copy.add(cloud.copy());
         return copy;
     }
 

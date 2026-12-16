@@ -8,7 +8,6 @@ package com.acornhop.world;
  *   'V' = Bush (Burn w/ Fire!)           'X' = Fire (Put out w/ Water!)
  *   'K' = Magma (Solidify to Obsidian w/ Water!)
  *   'P' = Player     'A' = Acorn         'F' = Firefly Jar 'T' = Taming Crystal
- *   'C' = Drifting Sky Cloud (Hit w/ Grass Vine Shot to anchor as a sky platform!)
  *   'G' = Cozy Cabin Goal (unlocks once ALL Light Poles are turned off!)
  *
  * Interactive Light Poles (start LIT and spawn bugs; Water=OFF, Fire=ON):
