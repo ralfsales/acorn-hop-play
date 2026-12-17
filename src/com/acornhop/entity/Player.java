@@ -241,7 +241,7 @@ public final class Player extends Entity {
                 squashY = 1.34;
             }
         } else if (isFlyingMount) {
-            if (input.isJumpHeld()) {
+            if (input.isUpHeld() || input.isJumpHeld()) {
                 vy = Math.max(-124.0, vy - 560.0 * dt);
                 flightParticleTimer += dt;
                 if (flightParticleTimer >= 0.09) {
@@ -251,8 +251,18 @@ public final class Player extends Entity {
             } else if (input.isDownHeld()) {
                 vy = Math.min(130.0, vy + 460.0 * dt);
             } else {
-                double targetHoverVy = 22.0;
-                vy += (targetHoverVy - vy) * Math.min(1.0, dt * 6.5);
+                // Automatic cozy hover: stays level in mid-air and maintains a hover cushion above any floor/water/magma!
+                double floorDist = distanceToSurfaceBelow(map, 22.0);
+                double desiredClearance = 12.0;
+                double bobVy = Math.sin(animTime * 4.2) * 7.5;
+                double targetHoverVy;
+                if (floorDist < desiredClearance) {
+                    // Gently lift up to keep hovering off the floor (never clashes with floor!)
+                    targetHoverVy = -Math.min(75.0, (desiredClearance - floorDist) * 10.0) + bobVy * 0.4;
+                } else {
+                    targetHoverVy = bobVy;
+                }
+                vy += (targetHoverVy - vy) * Math.min(1.0, dt * 10.0);
             }
             onGround = false;
         } else {
@@ -362,6 +372,30 @@ public final class Player extends Entity {
             touchedHazard,
             mountEvent
         );
+    }
+
+    /** Measures vertical pixels from the hero's feet to the nearest floor, log, water, or hazard below. */
+    private double distanceToSurfaceBelow(TileMap map, double maxCheckPx) {
+        double bottom = y + height;
+        int leftCol = (int) Math.floor((x + 1) / TileMap.TILE_SIZE);
+        int rightCol = (int) Math.floor((x + width - 1) / TileMap.TILE_SIZE);
+        int startRow = (int) Math.floor(bottom / TileMap.TILE_SIZE);
+        int endRow = (int) Math.floor((bottom + maxCheckPx) / TileMap.TILE_SIZE);
+
+        double best = maxCheckPx + 1.0;
+        for (int r = startRow; r <= endRow; r++) {
+            double tileTop = r * TileMap.TILE_SIZE;
+            if (tileTop < bottom - 2.0) {
+                continue;
+            }
+            for (int c = leftCol; c <= rightCol; c++) {
+                TileType t = map.getTile(c, r);
+                if (t.isSolid() || t.isOneWay() || t.isWater() || t.isHazard()) {
+                    best = Math.min(best, tileTop - bottom);
+                }
+            }
+        }
+        return best;
     }
 
     private void moveHorizontal(double dt, TileMap map) {
