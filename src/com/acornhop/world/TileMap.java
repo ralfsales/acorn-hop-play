@@ -144,6 +144,22 @@ public final class TileMap {
                 initialLightPoles.add(new LightPole(wx, wy, Critter.Variant.WATER_STRIDER));
                 yield TileType.AIR;
             }
+            case '1' -> {
+                initialLightPoles.add(new LightPole(wx, wy, Critter.Variant.HOPPER));
+                yield TileType.BUSH;
+            }
+            case '2' -> {
+                initialLightPoles.add(new LightPole(wx, wy, Critter.Variant.FLYER));
+                yield TileType.ICE;
+            }
+            case '3' -> {
+                initialLightPoles.add(new LightPole(wx, wy, Critter.Variant.HOPPER));
+                yield TileType.STONE;
+            }
+            case '4' -> {
+                initialLightPoles.add(new LightPole(wx, wy, Critter.Variant.WATER_STRIDER));
+                yield TileType.ICE;
+            }
             case 'G' -> {
                 goalBounds = new Rectangle2D.Double(wx, wy - TILE_SIZE, 32, 32);
                 yield TileType.AIR;

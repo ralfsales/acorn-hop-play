@@ -11,9 +11,13 @@ package com.acornhop.world;
  *   'G' = Cozy Cabin Goal (unlocks once ALL Light Poles are turned off!)
  *
  * Interactive Light Poles (start LIT and spawn bugs; Water=OFF, Fire=ON):
- *   'L' = Light Pole (spawns Hopper Beetles)
- *   'Y' = Canopy Light Pole (spawns Winged Flying Beetles)
- *   'Z' = Lagoon Light Pole (spawns Water Spiders)
+ *   'L' = Visible Light Pole (spawns Hopper Beetles)
+ *   'Y' = Visible Canopy Light Pole (spawns Winged Flying Beetles)
+ *   'Z' = Visible Lagoon Light Pole (spawns Water Spiders)
+ *   '1' = Light Pole HIDDEN inside a Bush (burn Bush w/ Fire to reveal!)
+ *   '2' = Canopy Light Pole HIDDEN inside an Ice Block (evaporate w/ Fire or Ground Slam!)
+ *   '3' = Light Pole HIDDEN inside a Stone Brick (Ground Slam or Grass+Fire to reveal!)
+ *   '4' = Lagoon Light Pole HIDDEN inside an Ice Block (evaporate w/ Fire or Ground Slam!)
  *
  * Initial Wild Foes (Red=Fire, Blue=Water, Green=Grass shell stripe):
  *   'B' = Grass Hopper   'R' = Fire Hopper   'N' = Water Hopper
