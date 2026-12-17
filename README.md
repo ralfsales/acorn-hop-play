@@ -26,7 +26,7 @@ java -cp out com.acornhop.Main
 |---|---|
 | `A` / `D` or `Left` / `Right` | Run |
 | `Space` | Jump / Double Jump (Hopper mount) / Fly Up (Winged mount) |
-| `W` / `Up` | Aim Up (direction only — does not jump!) |
+| `W` / `Up` | Aim Up · **Flying Mount:** Fly Up (hovers automatically off the floor!) |
 | `S` / `Down` | Aim Down · **Mid-air:** Ground Slam (shatters Stone Bricks & Ice!) · **Flying:** Fly Down |
 | `E` (or `J`) | **Fox:** Fireball · **Frog:** Water Shot (*Tap = short arc · Hold = straight · W/Up/S/Down = aim!*) |
 | `Q` (or `K`) | **Fox:** Taming Orb · **Frog:** Vine Shot (*W/Up/S/Down = aim up/down!*) |
@@ -38,7 +38,8 @@ java -cp out com.acornhop.Main
 
 ## Main Goal: Turn Off the Light Poles!
 
-Each stage hides **3 to 5 glowing Light Poles** behind **Bushes (`V`)**, **Ice Blocks (`I`)**, and **Magma (`K`)**:
+Each stage hides **3 to 5 glowing Light Poles** — some visibly guarded and others **hidden directly inside Bushes (`1`), Ice Blocks (`2`/`4`), or Stone Bricks (`3`)** (watch for a soft golden glow peeking out from behind the block!):
+- **Destroy the covering block first** (burn Bushes with Fox Fireball, evaporate/Ground-Slam Ice, or Ground-Slam / Grass+Fire Stone Bricks) to uncover hidden Light Poles so Water can reach them!
 - **Lit Light Poles spawn wild bugs** — the more poles are lit, the more bugs spawn across the map.
 - **Water Shot (`E` as Frog)** turns a Light Pole **OFF**, cutting down bug spawns and saving your respawn checkpoint right there! Turn **all** Light Poles off (`0/N` in the HUD) to unlock the **Cozy Cabin** goal.
 - **Fireball (`E` as Fox)** turns an unlit Light Pole **BACK ON** — super handy if you ever lose your allies and need a fresh Hopper, Flyer, or Water Spider to spawn and tame!
@@ -65,7 +66,7 @@ Every Taming Orb deals 1 taming heart (3 orbs to tame a wild foe). Allies wait b
 ### How Tamed Allies & Riding Work
 - **Ride Any Tamed Ally (`V` / `Shift`)** for species-specific mount abilities:
   - **Hopper Beetle (`B`) — Double Jump & Dismount Boost:** Grants an extra mid-air spring jump, and hopping off (`V`) launches you forward in your facing direction for an extra half-jump!
-  - **Winged Beetle (`W`) — Free Flight:** Hold `Space`/`W` to soar across wide gaps and treetops (`S`/`Down` to descend)!
+  - **Winged Beetle (`W`) — Free Flight & Auto-Hover:** Hold `Up`/`W` (or `Space`) to fly higher, `S`/`Down` to descend; releasing keys automatically maintains a smooth hovering distance above the floor!
   - **Water Spider (`U`) — Water Walk:** Glide and skate smoothly right across sparkling lagoon water (`~`) in **Stage 1-3 Lilypad Lagoon**!
 - **Riding Stamina (5s) & Cool-Off:** Riding an ally drains its **5-second stamina bar** (green → gold → flashing coral). Staying mounted past 0 stamina drains **1 Ally HP** (out of 3) every 5 seconds until the ally collapses! Hop off (`V`) to let your ally cool off and recover stamina safely.
 - **Battle Assist:** Unmounted allies automatically charge, leap, or swoop into nearby wild foes to defeat them for you — and carry over between stages!

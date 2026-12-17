@@ -111,6 +111,9 @@ public final class PlayingState implements GameState {
         this.collectibles = tileMap.createCollectibles();
         this.critters = tileMap.createCritters();
         this.lightPoles = tileMap.createLightPoles();
+        for (LightPole pole : lightPoles) {
+            pole.initHiddenState(tileMap);
+        }
         this.projectiles.clear();
         this.particles.clear();
         clearAttackCharges();
@@ -465,18 +468,26 @@ public final class PlayingState implements GameState {
             }
         }
 
-        // Unified Light Poles: spawn bugs while LIT & serve as respawn checkpoints!
+        // Unified Light Poles: spawn bugs while LIT, reveal when covering Bush/Ice/Brick is destroyed,
+        // and serve as respawn checkpoints once uncovered!
         int litPoles = countLitPoles();
         int activeWild = countActiveWildCritters();
         int wildCap = litPoles * 2 + 1;
         for (LightPole pole : lightPoles) {
-            Critter spawned = pole.updateAndMaybeSpawn(dt, litPoles, activeWild < wildCap);
+            if (pole.pollJustRevealed(tileMap)) {
+                ctx.sound().playCheckpoint();
+                Particle.spawnSparkles(particles, rng, pole.getCenterX(), pole.getCenterY(), Palette.TEXT_GOLD, 16);
+                showBanner("Hidden Light Pole Revealed!", "Douse it with Water [E as Frog]!", 2.2);
+            }
+            boolean hidden = pole.isHiddenBehindBlock(tileMap);
+            Critter spawned = pole.updateAndMaybeSpawn(dt, litPoles, activeWild < wildCap, hidden);
             if (spawned != null) {
                 critters.add(spawned);
                 activeWild++;
-                Particle.spawnSparkles(particles, rng, pole.getCenterX(), pole.getY() + 4, Palette.FIREFLY_CORE, 8);
+                double sy = hidden ? (pole.getY() - 8) : (pole.getY() + 4);
+                Particle.spawnSparkles(particles, rng, pole.getCenterX(), sy, Palette.FIREFLY_CORE, 8);
             }
-            if (!pole.isCheckpointSaved() && player.intersects(pole)) {
+            if (!hidden && !pole.isCheckpointSaved() && player.intersects(pole)) {
                 saveRespawnAtPole(pole);
             }
         }
@@ -578,7 +589,7 @@ public final class PlayingState implements GameState {
             Particle.spawnSparkles(particles, rng, ally.getCenterX(), ally.getCenterY(), Palette.TAME_PINK, 10);
             String abilityTip = switch (ally.getVariant()) {
                 case HOPPER -> "Press SPACE mid-air to Double Jump higher!";
-                case FLYER -> "Hold SPACE to Fly, S/Down to descend!";
+                case FLYER -> "Hold UP/W or SPACE to Fly, S/Down to descend!";
                 case WATER_STRIDER -> "Glide & skate safely right across the water!";
             };
             showBanner("Riding " + ally.getVariant().displayName() + "!", abilityTip, 2.0);
@@ -729,10 +740,11 @@ public final class PlayingState implements GameState {
                 handleSceneryReaction(tileReaction);
             }
 
-            // Elemental interaction with Light Poles: Water turns OFF (+ saves checkpoint!), Fire turns ON!
+            // Elemental interaction with uncovered Light Poles: Water turns OFF (+ saves checkpoint!), Fire turns ON!
+            // Hidden poles MUST have their covering Bush, Ice Block, or Stone Brick destroyed first!
             if (proj.isActive() && (proj.getKind() == Projectile.Kind.WATER_SHOT || proj.getKind() == Projectile.Kind.FIREBALL)) {
                 for (LightPole pole : lightPoles) {
-                    if (!proj.intersects(pole)) {
+                    if (pole.isHiddenBehindBlock(tileMap) || !proj.intersects(pole)) {
                         continue;
                     }
                     if (proj.getKind() == Projectile.Kind.WATER_SHOT && pole.turnOff()) {
@@ -940,12 +952,21 @@ public final class PlayingState implements GameState {
         // 1. Parallax forest / lagoon backdrop
         bg.render(g, camera.getX(), tileMap.getLevelData().theme());
 
-        // 2. World tiles (including animated lagoon water) & cozy cabin
+        // 1.5 Soft golden hint glow behind Bushes / Ice / Stone Bricks hiding a lit Light Pole
+        for (LightPole pole : lightPoles) {
+            if (pole.isHiddenBehindBlock(tileMap)) {
+                pole.renderHiddenHintGlow(g, camX, camY);
+            }
+        }
+
+        // 2. World tiles (including covering Bushes, Ice & Stone Bricks) & cozy cabin
         tileMap.render(g, ctx.sprites(), camX, camY, w, h);
 
-        // 3. Light Poles, collectibles, unmounted critters, projectiles, hero (+ mount), particles
+        // 3. Uncovered Light Poles, collectibles, unmounted critters, projectiles, hero (+ mount), particles
         for (LightPole pole : lightPoles) {
-            pole.render(g, ctx.sprites(), camX, camY);
+            if (!pole.isHiddenBehindBlock(tileMap)) {
+                pole.render(g, ctx.sprites(), camX, camY);
+            }
         }
         for (Collectible item : collectibles) {
             item.render(g, ctx.sprites(), camX, camY);
