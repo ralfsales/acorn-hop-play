@@ -24,34 +24,35 @@ java -cp out com.acornhop.Main
 
 | Key | Action |
 |---|---|
-| `A` / `D` or `Left` / `Right` | Run |
+| `Left` / `Right` Arrows | Move |
+| `Up` Arrow | Aim Up · **Flying Mount:** Fly Up (hovers automatically off the floor!) |
+| `Down` Arrow | Aim Down · **Mid-air:** Ground Slam (shatters Stone Bricks & Ice!) · **Flying:** Fly Down |
 | `Space` | Jump / Double Jump (Hopper mount) / Fly Up (Winged mount) |
-| `W` / `Up` | Aim Up · **Flying Mount:** Fly Up (hovers automatically off the floor!) |
-| `S` / `Down` | Aim Down · **Mid-air:** Ground Slam (shatters Stone Bricks & Ice!) · **Flying:** Fly Down |
-| `E` (or `J`) | **Fox:** Fireball · **Frog:** Water Shot (*Tap = short arc · Hold = straight · W/Up/S/Down = aim!*) |
-| `Q` (or `K`) | **Fox:** Taming Orb · **Frog:** Vine Shot (*W/Up/S/Down = aim up/down!*) |
-| `V` or `Shift` | **Ride / Dismount** a nearby tamed ally for its mount ability |
-| `C` | Swap hero anytime (**Pip the Fox** / **Bramble the Frog**) |
-| `P` / `Esc` | Pause |
+| `F` | **Fox:** Fireball · **Frog:** Water Shot (*Tap = short arc · Hold = straight · Up/Down = aim!*) |
+| `D` | **Fox:** Taming Orb · **Frog:** Grass Vine Shot (*Up/Down = aim up/down!*) |
+| `A` | Switch hero anytime (**Pip the Fox** ↔ **Bramble the Frog**) |
+| `S` | **Ride / Dismount** a nearby tamed ally for its mount ability |
+| `Q` (or `Esc`) | Pause / Resume |
+| `W` | Mute / unmute procedural chiptune SFX |
+| `E` | Return to Title *(while paused)* |
 | `R` | Respawn at last reached/doused Light Pole |
-| `M` | Mute / unmute procedural chiptune SFX |
 
 ## Main Goal: Turn Off the Light Poles!
 
 Each stage hides **3 to 5 glowing Light Poles** — some visibly guarded and others **hidden directly inside Bushes (`1`), Ice Blocks (`2`/`4`), or Stone Bricks (`3`)** (watch for a soft golden glow peeking out from behind the block!):
 - **Destroy the covering block first** (burn Bushes with Fox Fireball, evaporate/Ground-Slam Ice, or Ground-Slam / Grass+Fire Stone Bricks) to uncover hidden Light Poles so Water can reach them!
 - **Lit Light Poles spawn wild bugs** — the more poles are lit, the more bugs spawn across the map.
-- **Water Shot (`E` as Frog)** turns a Light Pole **OFF**, cutting down bug spawns and saving your respawn checkpoint right there! Turn **all** Light Poles off (`0/N` in the HUD) to unlock the **Cozy Cabin** goal.
-- **Fireball (`E` as Fox)** turns an unlit Light Pole **BACK ON** — super handy if you ever lose your allies and need a fresh Hopper, Flyer, or Water Spider to spawn and tame!
+- **Water Shot (`F` as Frog)** turns a Light Pole **OFF**, cutting down bug spawns and saving your respawn checkpoint right there! Turn **all** Light Poles off (`0/N` in the HUD) to unlock the **Cozy Cabin** goal.
+- **Fireball (`F` as Fox)** turns an unlit Light Pole **BACK ON** — super handy if you ever lose your allies and need a fresh Hopper, Flyer, or Water Spider to spawn and tame!
 - **Unified Checkpoint:** Every Light Pole doubles as a respawn checkpoint when you pass or douse it (no separate lantern checkpoints needed).
 
 ## Elemental Triangle (`Grass > Water > Fire > Grass`)
 
 Every wild foe displays a bright colored stripe across its shell: **Red (Fire)**, **Blue (Water)**, or **Green (Grass)**:
-- **Fire > Grass:** Fox's Fireball (`E`) one-shots Grass foes, sets **Bushes (`V`)** on fire, evaporates dry **Ice** (or melts lake Ice back into water), and **destroys Vine-Wrapped Stone Bricks & Solid Magma (Obsidian)** to blast paths straight through walls!
-- **Water > Fire:** Frog's Water Shot (`E`) one-shots Fire foes, **puts out Fires (`X`) & Light Poles**, **solidifies Magma (`K`)** into walkable **Obsidian**, and **freezes Water (`~`)** into walkable **Ice** blocks!
-- **Grass > Water:** Frog's Vine Shot (`Q`) wraps Water foes longer (`5.5s`) AND damages them, and **wraps Stone Bricks (`S`) & Solid Magma (Obsidian)** in vines so Fox's Fireball can destroy them!
-- Resisted elements fizzle harmlessly — swap between **Pip the Fox** and **Bramble the Frog** (`C`) to counter each foe and solve environmental puzzles!
+- **Fire > Grass:** Fox's Fireball (`F`) one-shots Grass foes, sets **Bushes (`V`)** on fire, evaporates dry **Ice** (or melts lake Ice back into water), and **destroys Vine-Wrapped Stone Bricks & Solid Magma (Obsidian)** to blast paths straight through walls!
+- **Water > Fire:** Frog's Water Shot (`F`) one-shots Fire foes, **puts out Fires (`X`) & Light Poles**, **solidifies Magma (`K`)** into walkable **Obsidian**, and **freezes Water (`~`)** into walkable **Ice** blocks!
+- **Grass > Water:** Frog's Vine Shot (`D`) wraps Water foes longer (`5.5s`) AND damages them, and **wraps Stone Bricks (`S`) & Solid Magma (Obsidian)** in vines so Fox's Fireball can destroy them!
+- Resisted elements fizzle harmlessly — press `A` to swap between **Pip the Fox** and **Bramble the Frog** to counter each foe and solve environmental puzzles!
 
 ## Pip's Taming & Ally Squad
 
@@ -64,11 +65,11 @@ Collect glowing violet **Taming Crystals** (`T` in ASCII maps) to unlock more **
 Every Taming Orb deals 1 taming heart (3 orbs to tame a wild foe). Allies wait briefly before attacking untouched wild foes — and immediately hold back if you've already started taming one!
 
 ### How Tamed Allies & Riding Work
-- **Ride Any Tamed Ally (`V` / `Shift`)** for species-specific mount abilities:
-  - **Hopper Beetle (`B`) — Double Jump & Dismount Boost:** Grants an extra mid-air spring jump, and hopping off (`V`) launches you forward in your facing direction for an extra half-jump!
-  - **Winged Beetle (`W`) — Free Flight & Auto-Hover:** Hold `Up`/`W` (or `Space`) to fly higher, `S`/`Down` to descend; releasing keys automatically maintains a smooth hovering distance above the floor!
+- **Ride Any Tamed Ally (`S`)** for species-specific mount abilities:
+  - **Hopper Beetle (`B`) — Double Jump & Dismount Boost:** Grants an extra mid-air spring jump, and hopping off (`S`) launches you forward in your facing direction for an extra half-jump!
+  - **Winged Beetle (`W`) — Free Flight & Auto-Hover:** Hold `Up` (or `Space`) to fly higher, `Down` to descend; releasing keys automatically maintains a smooth hovering distance above the floor!
   - **Water Spider (`U`) — Water Walk:** Glide and skate smoothly right across sparkling lagoon water (`~`) in **Stage 1-3 Lilypad Lagoon**!
-- **Riding Stamina (5s) & Cool-Off:** Riding an ally drains its **5-second stamina bar** (green → gold → flashing coral). Staying mounted past 0 stamina drains **1 Ally HP** (out of 3) every 5 seconds until the ally collapses! Hop off (`V`) to let your ally cool off and recover stamina safely.
+- **Riding Stamina (5s) & Cool-Off:** Riding an ally drains its **5-second stamina bar** (green → gold → flashing coral). Staying mounted past 0 stamina drains **1 Ally HP** (out of 3) every 5 seconds until the ally collapses! Hop off (`S`) to let your ally cool off and recover stamina safely.
 - **Battle Assist:** Unmounted allies automatically charge, leap, or swoop into nearby wild foes to defeat them for you — and carry over between stages!
 - **Ally-Sacrifice Revive (Fox & Frog):** If your hero would take a lethal hit, fall in water, or drop into a pit, you **revive right in the place of one of your active allies** without losing any hearts. Only when you have **no allies left** does damage consume your hearts!
 

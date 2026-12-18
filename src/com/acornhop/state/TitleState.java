@@ -39,14 +39,12 @@ public final class TitleState implements GameState {
 
         if (input.isJustPressed(KeyEvent.VK_LEFT)
             || input.isJustPressed(KeyEvent.VK_RIGHT)
-            || input.isJustPressed(KeyEvent.VK_A)
-            || input.isJustPressed(KeyEvent.VK_D)
-            || input.isJustPressed(KeyEvent.VK_C)) {
+            || input.isSwitchHeroJustPressed()) {
             ctx.toggleHeroKind();
             ctx.sound().playAcorn();
         }
 
-        if (input.isJustPressed(KeyEvent.VK_M)) {
+        if (input.isMuteJustPressed()) {
             ctx.sound().toggleMute();
         }
 
@@ -132,7 +130,7 @@ public final class TitleState implements GameState {
         }
 
         g.setFont(HINT_FONT);
-        drawCenteredShadow(g, "A/D:Move  SPACE:Jump  E:Fire  Q:Tame  V:Ride", w / 2, h - 6, Palette.TEXT_CREAM);
+        drawCenteredShadow(g, "Arrows:Move SPACE:Jump F/D:Power A:Hero S:Ride", w / 2, h - 6, Palette.TEXT_CREAM);
     }
 
     private static void drawCenteredShadow(Graphics2D g, String text, int cx, int y, Color color) {

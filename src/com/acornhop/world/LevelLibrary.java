@@ -4,7 +4,7 @@ import java.util.List;
 
 /**
  * Handcrafted cozy stages — no mushrooms!
- * Main Goal: Find and turn OFF all 3-5 Light Poles using Water [E as Frog].
+ * Main Goal: Find and turn OFF all 3-5 Light Poles using Water [F as Frog].
  * Some Light Poles are hidden directly behind Bushes ('1'), Ice Blocks ('2'/'4'),
  * or Stone Bricks ('3') — watch for their golden glow and destroy the covering blocks
  * (burn bushes, evaporate/slam ice, slam or Grass+Fire stone bricks!) to uncover them!

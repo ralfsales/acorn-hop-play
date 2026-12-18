@@ -241,28 +241,29 @@ public final class PlayingState implements GameState {
 
     @Override
     public void update(double dt, InputState input) {
-        if (input.isJustPressed(KeyEvent.VK_P) || input.isJustPressed(KeyEvent.VK_ESCAPE)) {
+        if (input.isPauseJustPressed()) {
             paused = !paused;
+            clearAttackCharges();
             return;
         }
-        if (input.isJustPressed(KeyEvent.VK_M)) {
+        if (input.isMuteJustPressed()) {
             ctx.sound().toggleMute();
         }
         if (paused) {
-            if (input.isJustPressed(KeyEvent.VK_T)) {
+            if (input.isTitleJustPressed()) {
                 ctx.states().setState(new TitleState(ctx));
             }
             return;
         }
 
-        if (input.isJustPressed(KeyEvent.VK_C)) {
+        if (input.isSwitchHeroJustPressed()) {
             ctx.toggleHeroKind();
             clearAttackCharges();
             ctx.sound().playAcorn();
             Particle.spawnSparkles(particles, rng, player.getCenterX(), player.getCenterY(), Palette.SPARKLE_GOLD, 10);
         }
 
-        if (input.isJustPressed(KeyEvent.VK_R)) {
+        if (input.isRespawnJustPressed()) {
             respawnAtCheckpoint(false);
         }
 
@@ -374,7 +375,7 @@ public final class PlayingState implements GameState {
                 int hpLeft = player.isMounted() ? player.getMountedAlly().getAllyHp() : 0;
                 showBanner(
                     "Ally Tired! (-1 HP, " + hpLeft + "/" + Critter.MAX_ALLY_HP + " left)",
-                    "Hop off [V] so your ally can cool off!",
+                    "Hop off [S] so your ally can cool off!",
                     1.8
                 );
             }
@@ -384,7 +385,7 @@ public final class PlayingState implements GameState {
                 Particle.spawnLeaves(particles, rng, player.getCenterX(), player.getY() + player.getHeight(), 14);
                 showBanner(
                     "Ally Collapsed from Exhaustion!",
-                    "Watch the stamina bar & hop off [V] to rest!",
+                    "Watch the stamina bar & hop off [S] to rest!",
                     2.4
                 );
             }
@@ -477,7 +478,7 @@ public final class PlayingState implements GameState {
             if (pole.pollJustRevealed(tileMap)) {
                 ctx.sound().playCheckpoint();
                 Particle.spawnSparkles(particles, rng, pole.getCenterX(), pole.getCenterY(), Palette.TEXT_GOLD, 16);
-                showBanner("Hidden Light Pole Revealed!", "Douse it with Water [E as Frog]!", 2.2);
+                showBanner("Hidden Light Pole Revealed!", "Douse it with Water [F as Frog]!", 2.2);
             }
             boolean hidden = pole.isHiddenBehindBlock(tileMap);
             Critter spawned = pole.updateAndMaybeSpawn(dt, litPoles, activeWild < wildCap, hidden);
@@ -558,7 +559,7 @@ public final class PlayingState implements GameState {
                 ctx.sound().playResist();
                 showBanner(
                     remainingLit + (remainingLit == 1 ? " Light Pole Still Lit!" : " Light Poles Still Lit!"),
-                    "Douse all poles with Water [E as Frog] to finish!",
+                    "Douse all poles with Water [F as Frog] to finish!",
                     2.2
                 );
             }
@@ -589,7 +590,7 @@ public final class PlayingState implements GameState {
             Particle.spawnSparkles(particles, rng, ally.getCenterX(), ally.getCenterY(), Palette.TAME_PINK, 10);
             String abilityTip = switch (ally.getVariant()) {
                 case HOPPER -> "Press SPACE mid-air to Double Jump higher!";
-                case FLYER -> "Hold UP/W or SPACE to Fly, S/Down to descend!";
+                case FLYER -> "Hold UP or SPACE to Fly, DOWN to descend!";
                 case WATER_STRIDER -> "Glide & skate safely right across the water!";
             };
             showBanner("Riding " + ally.getVariant().displayName() + "!", abilityTip, 2.0);
@@ -838,7 +839,7 @@ public final class PlayingState implements GameState {
                                     Particle.spawnSparkles(particles, rng, beetle.getCenterX(), beetle.getCenterY(), Palette.TAME_VIOLET, 8);
                                     showBanner(
                                         beetle.getVariant().displayName() + " Joined You!",
-                                        "Press [V] to Ride (" + beetle.getVariant().mountTag() + ")! Slots: " + (activeAllies + 1) + "/" + stats.maxSlots(),
+                                        "Press [S] to Ride (" + beetle.getVariant().mountTag() + ")! Slots: " + (activeAllies + 1) + "/" + stats.maxSlots(),
                                         2.4
                                     );
                                 } else if (!hasSlot) {
@@ -1077,17 +1078,17 @@ public final class PlayingState implements GameState {
         Color rightColor = Palette.TEXT_CREAM;
         if (player.isMounted()) {
             Critter mount = player.getMountedAlly();
-            rightInfo = "[V]" + mount.getVariant().mountTag() + " HP:" + mount.getAllyHp() + "/" + Critter.MAX_ALLY_HP;
+            rightInfo = "[S]" + mount.getVariant().mountTag() + " HP:" + mount.getAllyHp() + "/" + Critter.MAX_ALLY_HP;
             rightColor = mount.getStaminaRatio() <= 0.25 ? Palette.TEXT_CORAL : Palette.TAME_PINK;
         } else if (findNearestMountableAlly() != null) {
             rightInfo = (ctx.heroKind() == SpriteBank.HeroKind.FOX)
-                ? "[V]Ride! [E]Fire [Q]Tame"
-                : "[V]Ride! [E]Water [Q]Vine";
+                ? "[S]Ride! [F]Fire [D]Tame"
+                : "[S]Ride! [F]Water [D]Vine";
             rightColor = Palette.TEXT_MINT;
         } else if (ctx.heroKind() == SpriteBank.HeroKind.FOX) {
-            rightInfo = "[E]Fire [Q]Tame [V]Ride";
+            rightInfo = "[F]Fire [D]Tame [A]Hero";
         } else {
-            rightInfo = "[E]Water [Q]Vine [V]Ride";
+            rightInfo = "[F]Water [D]Vine [A]Hero";
             rightColor = Palette.WATER_SPLASH;
         }
         FontMetrics fm = g.getFontMetrics();
@@ -1131,12 +1132,12 @@ public final class PlayingState implements GameState {
         drawCenteredText(g, "PAUSED", w / 2, y + 19, Palette.TEXT_GOLD);
 
         g.setFont(SMALL_FONT);
-        drawCenteredText(g, "P / ESC : Resume   R : Respawn", w / 2, y + 34, Palette.TEXT_CREAM);
-        drawCenteredText(g, "Fox: [E] Fire [Q] Tame | Frog: Water/Vine", w / 2, y + 46, Palette.FIRE_GOLD);
-        drawCenteredText(g, "Tap=Arc  Hold=Straight  W/Up/S/Down=Aim", w / 2, y + 58, Palette.SPARKLE_GOLD);
-        drawCenteredText(g, "Mid-air Down : Ground Slam (Break Brick/Ice)", w / 2, y + 70, Palette.WATER_MINT);
-        drawCenteredText(g, "V / Shift : Ride (2xJump / Fly / Water)", w / 2, y + 82, Palette.TAME_PINK);
-        drawCenteredText(g, "C : Swap Hero   T : Title", w / 2, y + 93, Palette.TEXT_CORAL);
+        drawCenteredText(g, "Q / ESC : Resume   R : Respawn", w / 2, y + 34, Palette.TEXT_CREAM);
+        drawCenteredText(g, "F : Fire/Water   D : Tame/Vine", w / 2, y + 46, Palette.FIRE_GOLD);
+        drawCenteredText(g, "Arrows : Move/Aim   SPACE : Jump", w / 2, y + 58, Palette.SPARKLE_GOLD);
+        drawCenteredText(g, "Mid-air Down : Ground Slam (Brick/Ice)", w / 2, y + 70, Palette.WATER_MINT);
+        drawCenteredText(g, "A : Switch Hero   S : Ride Ally", w / 2, y + 82, Palette.TAME_PINK);
+        drawCenteredText(g, "W : Sound   E : Back to Title", w / 2, y + 93, Palette.TEXT_CORAL);
     }
 
     private static void drawShadowText(Graphics2D g, String text, int x, int y, Color color) {

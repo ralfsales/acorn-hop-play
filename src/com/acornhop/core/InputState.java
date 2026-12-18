@@ -7,14 +7,14 @@ import java.util.BitSet;
 /**
  * Captures keyboard state cleanly each simulation tick.
  *
- * Controls:
- *  - A / D / Left / Right : Move
- *  - Space                : Jump / Double Jump / Fly Up
- *  - W / Up               : Aim Up (direction only)
- *  - S / Down             : Aim Down / Mid-air Ground Slam / Fly Down
- *  - E (or J)             : Primary Attack (Fox: Fireball, Frog: Water Shot)
- *  - Q (or K)             : Secondary Attack (Fox: Taming Orb, Frog: Grass Vine Shot)
- *  - V (or Shift)         : Ride / Dismount Ally
+ * Two-hand ergonomic control layout:
+ *  - Arrow Keys : Move (Left/Right) & Aim / Ground Slam / Fly (Up/Down)
+ *  - Space      : Jump / Double Jump / Fly Up
+ *  - F          : Primary Attack (Fox: Fireball, Frog: Water Shot)
+ *  - D          : Secondary Attack (Fox: Taming Orb, Frog: Grass Vine Shot)
+ *  - A          : Switch Hero (Pip the Fox <-> Bramble the Frog)
+ *  - S          : Ride / Dismount Ally
+ *  - Q / W / E / R : Pause (Q/Esc), Mute Sound (W), Title when paused (E), Respawn (R)
  */
 public final class InputState implements KeyListener {
 
@@ -50,14 +50,13 @@ public final class InputState implements KeyListener {
     }
 
     public boolean isLeftHeld() {
-        return isHeld(KeyEvent.VK_LEFT) || isHeld(KeyEvent.VK_A);
+        return isHeld(KeyEvent.VK_LEFT);
     }
 
     public boolean isRightHeld() {
-        return isHeld(KeyEvent.VK_RIGHT) || isHeld(KeyEvent.VK_D);
+        return isHeld(KeyEvent.VK_RIGHT);
     }
 
-    /** Spacebar is dedicated to jumping (W / Up are strictly directional). */
     public boolean isJumpHeld() {
         return isHeld(KeyEvent.VK_SPACE);
     }
@@ -67,45 +66,71 @@ public final class InputState implements KeyListener {
     }
 
     public boolean isUpHeld() {
-        return isHeld(KeyEvent.VK_UP) || isHeld(KeyEvent.VK_W);
+        return isHeld(KeyEvent.VK_UP);
     }
 
     public boolean isDownHeld() {
-        return isHeld(KeyEvent.VK_DOWN) || isHeld(KeyEvent.VK_S);
+        return isHeld(KeyEvent.VK_DOWN);
     }
 
     public boolean isDownJustPressed() {
-        return isJustPressed(KeyEvent.VK_DOWN) || isJustPressed(KeyEvent.VK_S);
+        return isJustPressed(KeyEvent.VK_DOWN);
     }
 
-    /** Primary attack (E / J): Fox Fireball or Frog Water Shot. */
+    /** Primary attack (F): Fox Fireball or Frog Water Shot. */
     public boolean isFireHeld() {
-        return isHeld(KeyEvent.VK_E) || isHeld(KeyEvent.VK_J);
+        return isHeld(KeyEvent.VK_F);
     }
 
     public boolean isFireJustPressed() {
-        return isJustPressed(KeyEvent.VK_E) || isJustPressed(KeyEvent.VK_J);
+        return isJustPressed(KeyEvent.VK_F);
     }
 
     public boolean isFireJustReleased() {
-        return isJustReleased(KeyEvent.VK_E) || isJustReleased(KeyEvent.VK_J);
+        return isJustReleased(KeyEvent.VK_F);
     }
 
-    /** Secondary attack (Q / K): Fox Taming Orb or Frog Grass Vine Shot. */
+    /** Secondary attack (D): Fox Taming Orb or Frog Grass Vine Shot. */
     public boolean isTameHeld() {
-        return isHeld(KeyEvent.VK_Q) || isHeld(KeyEvent.VK_K);
+        return isHeld(KeyEvent.VK_D);
     }
 
     public boolean isTameJustPressed() {
-        return isJustPressed(KeyEvent.VK_Q) || isJustPressed(KeyEvent.VK_K);
+        return isJustPressed(KeyEvent.VK_D);
     }
 
     public boolean isTameJustReleased() {
-        return isJustReleased(KeyEvent.VK_Q) || isJustReleased(KeyEvent.VK_K);
+        return isJustReleased(KeyEvent.VK_D);
     }
 
+    /** Switch hero (A): Pip the Fox <-> Bramble the Frog. */
+    public boolean isSwitchHeroJustPressed() {
+        return isJustPressed(KeyEvent.VK_A);
+    }
+
+    /** Ride / Dismount ally (S). */
     public boolean isMountJustPressed() {
-        return isJustPressed(KeyEvent.VK_V) || isJustPressed(KeyEvent.VK_SHIFT);
+        return isJustPressed(KeyEvent.VK_S);
+    }
+
+    /** Pause / Resume (Q or Esc). */
+    public boolean isPauseJustPressed() {
+        return isJustPressed(KeyEvent.VK_Q) || isJustPressed(KeyEvent.VK_ESCAPE);
+    }
+
+    /** Mute / Unmute audio (W). */
+    public boolean isMuteJustPressed() {
+        return isJustPressed(KeyEvent.VK_W);
+    }
+
+    /** Return to Title while paused (E). */
+    public boolean isTitleJustPressed() {
+        return isJustPressed(KeyEvent.VK_E);
+    }
+
+    /** Respawn at last Light Pole checkpoint (R). */
+    public boolean isRespawnJustPressed() {
+        return isJustPressed(KeyEvent.VK_R);
     }
 
     @Override
