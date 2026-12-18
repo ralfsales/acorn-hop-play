@@ -14,7 +14,7 @@ public final class LevelLibrary {
     private LevelLibrary() {}
 
     public static List<LevelData> allLevels() {
-        return List.of(sunlitGlade(), fireflyCanopy(), lilypadLagoon());
+        return List.of(sunlitGlade(), fireflyCanopy(), lilypadLagoon(), skyIslands());
     }
 
     private static LevelData sunlitGlade() {
@@ -103,6 +103,49 @@ public final class LevelLibrary {
             "1-3  Lilypad Lagoon",
             "Uncover & douse all 5 Light Poles hidden in Bushes, Ice & Stone Bricks!",
             LevelData.Theme.LAGOON,
+            rows
+        );
+    }
+
+    private static LevelData skyIslands() {
+        // 76 columns x 14 rows — Floating Sky Islands with 4 Light Poles ('3','2','Y','1')
+        // and roofed destructible Stone Brick, Ice, Bush & Magma walls you MUST break to pass!
+        //         0         1         2         3         4         5         6         7
+        //         0123456789012345678901234567890123456789012345678901234567890123456789012345
+        String[] rows = {
+            "............................................................................",
+            "............................................................................",
+            "............................................................................",
+            ".................F..............F.............................F.............",
+            "................===............===.........A.T.A.............===............",
+            "..........................................=======...........................",
+            "................SSSSS..........SSSSS........SSSS............................",
+            ".....T..........S.S.S....W.....I.I.I..Q.....V.V.Y....E....SSSSS.............",
+            "....===......B..S.3.S..........I.I.I......############....S.V.S.............",
+            "..P..A...A..#############..A...I.2.I..===..DDDDDDDDDD.===.S.1.S..X...G......",
+            "##########..DDDDDDDDDDDDD..###########....############...##KKK##############",
+            ".DDDDDDDD....DDDDDDDDDDD....DDDDDDDDD......DDDDDDDDDD.....DKKKDDDDDDDDDDDDDD",
+            "............................................................................",
+            "............................................................................"
+        };
+        // Fix exact column alignments on rows 8-11 so all islands, walls & Magma sit cleanly:
+        // Island 1: cols 0-9 (row 10 '#', row 11 'D') -> P(2,9), A(5,9), A(9,9)
+        // Island 2: cols 12-24 (row 9 '#', row 10 'D') -> B(13,8), Stone Wall S(16,18,20) rows 7-8 under SSSSS(16-20) row 6, pole '3'(18,8)
+        // Island 3: cols 27-37 (row 10 '#', row 11 'D') -> Ice Wall I(31,33,35) rows 7-9 under SSSSS(31-35) row 6, pole '2'(33,9)
+        // Bridge: cols 38-40 row 9 '===' -> climbs 1 tile to Island 4!
+        // Island 4: cols 42-53 (row 8 '#', row 9 'D') -> Bush Wall V(44,46) row 7 under SSSS(44-47) row 6, pole 'Y'(48,7)
+        // Bridge: cols 54-56 row 9 '===' -> drops 1 tile to Island 5!
+        // Island 5: cols 57-75 (row 10 '#', row 11 'D') with Magma KKK at cols 59-61, Stone/Bush Wall cols 63-67 (S at 63,67 rows 8-9, V at 65 row 8, '1' at 65 row 9, SSSSS roof at row 7), Fire X(69,9), Cabin G(71,9)
+        rows[6]  = "................SSSSS..........SSSSS........SSSS............................";
+        rows[7]  = ".....T..........S.S.S....W.....I.I.I..Q.....V.V.Y....E.........SSSSS........";
+        rows[8]  = "....===......B..S.3.S..........I.I.I......############.........S.V.S........";
+        rows[9]  = "..P..A...A..#############..A...I.2.I..===..DDDDDDDDDD.===......S.1.S.X.G....";
+        rows[10] = "##########..DDDDDDDDDDDDD..###########...................##KKK##############";
+        rows[11] = ".DDDDDDDD....DDDDDDDDDDD....DDDDDDDDD.....................DKKKDDDDDDDDDDDDDD";
+        return new LevelData(
+            "1-4  Sky Islands",
+            "Leap across floating islands & blast through block walls to reach the poles!",
+            LevelData.Theme.SKY_ISLANDS,
             rows
         );
     }
