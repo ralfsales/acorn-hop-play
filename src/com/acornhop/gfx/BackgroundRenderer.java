@@ -49,16 +49,19 @@ public final class BackgroundRenderer {
         Color top = switch (theme) {
             case TWILIGHT -> new Color(0x325288);
             case LAGOON -> new Color(0x1FA2FF);
+            case SKY_ISLANDS -> new Color(0x2F9BF0);
             case SUNLIT -> Palette.SKY_TOP;
         };
         Color mid = switch (theme) {
             case TWILIGHT -> new Color(0x6C91BF);
             case LAGOON -> new Color(0x7DE5ED);
+            case SKY_ISLANDS -> new Color(0x8FE3FF);
             case SUNLIT -> Palette.SKY_MID;
         };
         Color bottom = switch (theme) {
             case TWILIGHT -> new Color(0xFFBE86);
             case LAGOON -> new Color(0xD6FFF6);
+            case SKY_ISLANDS -> new Color(0xFFF3D6);
             case SUNLIT -> Palette.SKY_HORIZON;
         };
 
