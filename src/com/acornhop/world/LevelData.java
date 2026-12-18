@@ -33,6 +33,7 @@ public record LevelData(
     public enum Theme {
         SUNLIT,
         TWILIGHT,
-        LAGOON
+        LAGOON,
+        SKY_ISLANDS
     }
 }
