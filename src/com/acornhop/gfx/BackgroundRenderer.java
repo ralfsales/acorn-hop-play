@@ -44,6 +44,7 @@ public final class BackgroundRenderer {
     public void render(Graphics2D g, double cameraX, com.acornhop.world.LevelData.Theme theme) {
         boolean twilight = theme == com.acornhop.world.LevelData.Theme.TWILIGHT;
         boolean lagoon = theme == com.acornhop.world.LevelData.Theme.LAGOON;
+        boolean skyIslands = theme == com.acornhop.world.LevelData.Theme.SKY_ISLANDS;
 
         // 1. Vivid sky gradient
         Color top = switch (theme) {
@@ -90,20 +91,58 @@ public final class BackgroundRenderer {
         // 4. Crisp fluffy pixel clouds (slow drift + parallax)
         drawClouds(g, cameraX * 0.12 + time * 4.5);
 
-        // 5. Distant rolling forest hills (parallax 0.2)
-        Color hillColor = twilight ? new Color(0x3D8B74) : (lagoon ? new Color(0x38B6A8) : Palette.FAR_HILLS);
-        drawRollingHills(g, cameraX * 0.20, height - 56, hillColor);
+        if (skyIslands) {
+            // High-altitude vista: distant floating mini-islets + billowy sunlit cloud sea below!
+            drawDistantSkyIslets(g, cameraX * 0.22);
+            drawCloudSea(g, cameraX * 0.32 + time * 6.0, height - 28, new Color(0xDCEFFA), 52);
+            drawCloudSea(g, cameraX * 0.48 + time * 9.0, height - 14, Palette.CLOUD_LIGHT, 40);
+        } else {
+            // 5. Distant rolling forest hills (parallax 0.2)
+            Color hillColor = twilight ? new Color(0x3D8B74) : (lagoon ? new Color(0x38B6A8) : Palette.FAR_HILLS);
+            drawRollingHills(g, cameraX * 0.20, height - 56, hillColor);
 
-        // 6. Mid-distance pine silhouettes (parallax 0.35)
-        Color pineColor = twilight ? new Color(0x27685B) : (lagoon ? new Color(0x238E8A) : Palette.FAR_PINES);
-        drawPineLayer(g, cameraX * 0.35, height - 34, pineColor, 26);
+            // 6. Mid-distance pine silhouettes (parallax 0.35)
+            Color pineColor = twilight ? new Color(0x27685B) : (lagoon ? new Color(0x238E8A) : Palette.FAR_PINES);
+            drawPineLayer(g, cameraX * 0.35, height - 34, pineColor, 26);
 
-        // 7. Near cozy woodland trunks & canopy (parallax 0.55)
-        Color nearColor = twilight ? new Color(0x1D5148) : (lagoon ? new Color(0x1E766E) : Palette.MID_TREES);
-        drawNearForest(g, cameraX * 0.55, nearColor);
+            // 7. Near cozy woodland trunks & canopy (parallax 0.55)
+            Color nearColor = twilight ? new Color(0x1D5148) : (lagoon ? new Color(0x1E766E) : Palette.MID_TREES);
+            drawNearForest(g, cameraX * 0.55, nearColor);
+        }
 
         // 8. Ambient glowing fireflies drifting gently
         drawAmbientFireflies(g, cameraX * 0.45, twilight);
+    }
+
+    private void drawDistantSkyIslets(Graphics2D g, double offset) {
+        int spacing = 112;
+        int start = -((int) offset % spacing) - spacing;
+        int idx = 0;
+        for (int x = start; x < width + spacing; x += spacing) {
+            int y = 78 + (idx % 3) * 18;
+            // Little floating earth underside
+            g.setColor(new Color(0x90A4AE));
+            g.fillRect(x + 6, y + 6, 22, 6);
+            g.fillRect(x + 11, y + 12, 12, 5);
+            // Lush distant emerald top + mini tree tuft
+            g.setColor(new Color(0x66C798));
+            g.fillRect(x + 3, y + 2, 28, 5);
+            g.setColor(new Color(0x45A87A));
+            g.fillOval(x + 10, y - 9, 14, 13);
+            idx++;
+        }
+    }
+
+    private void drawCloudSea(Graphics2D g, double offset, int baseY, Color color, int spacing) {
+        g.setColor(color);
+        int start = -((int) offset % spacing) - spacing;
+        int idx = 0;
+        for (int x = start; x < width + spacing; x += spacing) {
+            int puffY = baseY - (idx % 2) * 5;
+            g.fillOval(x - 6, puffY, spacing + 14, 30);
+            g.fillRect(x, puffY + 14, spacing, height - puffY);
+            idx++;
+        }
     }
 
     private void drawClouds(Graphics2D g, double offset) {
