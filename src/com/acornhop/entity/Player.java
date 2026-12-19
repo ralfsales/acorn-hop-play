@@ -50,7 +50,8 @@ public final class Player extends Entity {
     private static final double JUMP_CUT_GRAVITY_MULT = 2.15;
     private static final double MAX_FALL_SPEED = 290.0;
 
-    private static final double JUMP_VELOCITY = -248.0;
+    // Regular jump peaks at ~40px (2.5 tiles): clears a 2-block stack (32px), not 3 blocks (48px)
+    private static final double JUMP_VELOCITY = -226.0;
     private static final double DOUBLE_JUMP_VELOCITY = -258.0;
     private static final double STOMP_BOUNCE_VELOCITY = -205.0;
     private static final double SLAM_SPEED = 390.0;
