@@ -570,6 +570,15 @@ public final class Player extends Entity {
         squashY = 0.88;
     }
 
+    /** Gently lifts the hero on top of a newly sprouted bush block so they never get stuck inside it! */
+    public void liftOntoTopOfTile(double tileTopY) {
+        this.y = tileTopY - height;
+        this.vy = Math.min(this.vy, -85.0);
+        this.onGround = false;
+        this.squashX = 0.84;
+        this.squashY = 1.18;
+    }
+
     /** Revives the hero right where a sacrificing tamed ally stood, without consuming a heart! */
     public void reviveAtAlly(double allyX, double allyY) {
         dismount(false);

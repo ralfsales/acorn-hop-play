@@ -29,6 +29,7 @@ public final class TileMap {
     public enum Reaction {
         NONE,
         BUSH_IGNITED,
+        BUSH_GROWN,
         FIRE_EXTINGUISHED,
         MAGMA_SOLIDIFIED,
         WATER_FROZEN,
@@ -37,6 +38,12 @@ public final class TileMap {
         BLOCK_VINED,
         VINED_BLOCK_DESTROYED
     }
+
+    public record ReactionOutcome(Reaction reaction, int col, int row) {
+        public static final ReactionOutcome NONE = new ReactionOutcome(Reaction.NONE, -1, -1);
+    }
+
+    private static final int MAX_BUSH_STACK_HEIGHT = 5;
 
     private final LevelData levelData;
     private final TileType[][] grid;
@@ -169,11 +176,12 @@ public final class TileMap {
     }
 
     /**
-     * Applies an elemental projectile hit to tile (col, row), returning the resulting scenery reaction.
+     * Applies an elemental projectile hit to tile (col, row), returning the resulting scenery reaction
+     * and the exact affected tile coordinates (e.g., the newly sprouted top tile when growing a bush).
      */
-    public Reaction reactToElement(int col, int row, ElementType element) {
+    public ReactionOutcome reactToElementWithTarget(int col, int row, ElementType element) {
         if (col < 0 || col >= cols || row < 0 || row >= rows || element == null) {
-            return Reaction.NONE;
+            return ReactionOutcome.NONE;
         }
         TileType current = grid[row][col];
 
@@ -181,11 +189,11 @@ public final class TileMap {
             if (current == TileType.BUSH) {
                 grid[row][col] = TileType.BURNING_BUSH;
                 burnTimers.put(pack(col, row), 1.65);
-                return Reaction.BUSH_IGNITED;
+                return new ReactionOutcome(Reaction.BUSH_IGNITED, col, row);
             }
             if (current == TileType.VINED_STONE || current == TileType.VINED_OBSIDIAN) {
                 grid[row][col] = TileType.AIR;
-                return Reaction.VINED_BLOCK_DESTROYED;
+                return new ReactionOutcome(Reaction.VINED_BLOCK_DESTROYED, col, row);
             }
             if (current == TileType.ICE) {
                 boolean overWater = getTile(col, row + 1).isWater()
@@ -193,40 +201,63 @@ public final class TileMap {
                     || getTile(col + 1, row).isWater();
                 if (overWater) {
                     grid[row][col] = TileType.WATER;
-                    return Reaction.ICE_MELTED;
+                    return new ReactionOutcome(Reaction.ICE_MELTED, col, row);
                 }
                 grid[row][col] = TileType.AIR;
-                return Reaction.ICE_EVAPORATED;
+                return new ReactionOutcome(Reaction.ICE_EVAPORATED, col, row);
             }
         } else if (element == ElementType.GRASS) {
+            if (current == TileType.BUSH) {
+                // Find the top and bottom of this bush stack so shooting any part grows it 1 block taller!
+                int topRow = row;
+                while (topRow > 0 && grid[topRow - 1][col] == TileType.BUSH) {
+                    topRow--;
+                }
+                int bottomRow = row;
+                while (bottomRow + 1 < rows && grid[bottomRow + 1][col] == TileType.BUSH) {
+                    bottomRow++;
+                }
+                int stackHeight = bottomRow - topRow + 1;
+                int growRow = topRow - 1;
+                if (stackHeight < MAX_BUSH_STACK_HEIGHT && growRow >= 1 && grid[growRow][col] == TileType.AIR) {
+                    grid[growRow][col] = TileType.BUSH;
+                    return new ReactionOutcome(Reaction.BUSH_GROWN, col, growRow);
+                }
+                return ReactionOutcome.NONE;
+            }
             if (current == TileType.STONE) {
                 grid[row][col] = TileType.VINED_STONE;
-                return Reaction.BLOCK_VINED;
+                return new ReactionOutcome(Reaction.BLOCK_VINED, col, row);
             }
             if (current == TileType.OBSIDIAN) {
                 grid[row][col] = TileType.VINED_OBSIDIAN;
-                return Reaction.BLOCK_VINED;
+                return new ReactionOutcome(Reaction.BLOCK_VINED, col, row);
             }
         } else if (element == ElementType.WATER) {
             if (current == TileType.FIRE_HAZARD) {
                 grid[row][col] = TileType.AIR;
-                return Reaction.FIRE_EXTINGUISHED;
+                return new ReactionOutcome(Reaction.FIRE_EXTINGUISHED, col, row);
             }
             if (current == TileType.BURNING_BUSH) {
                 grid[row][col] = TileType.BUSH;
                 burnTimers.remove(pack(col, row));
-                return Reaction.FIRE_EXTINGUISHED;
+                return new ReactionOutcome(Reaction.FIRE_EXTINGUISHED, col, row);
             }
             if (current == TileType.MAGMA) {
                 grid[row][col] = TileType.OBSIDIAN;
-                return Reaction.MAGMA_SOLIDIFIED;
+                return new ReactionOutcome(Reaction.MAGMA_SOLIDIFIED, col, row);
             }
             if (current == TileType.WATER) {
                 grid[row][col] = TileType.ICE;
-                return Reaction.WATER_FROZEN;
+                return new ReactionOutcome(Reaction.WATER_FROZEN, col, row);
             }
         }
-        return Reaction.NONE;
+        return ReactionOutcome.NONE;
+    }
+
+    /** Convenience overload returning just the {@link Reaction} enum. */
+    public Reaction reactToElement(int col, int row, ElementType element) {
+        return reactToElementWithTarget(col, row, element).reaction();
     }
 
     public TileType getTile(int col, int row) {

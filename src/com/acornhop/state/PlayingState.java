@@ -884,6 +884,16 @@ public final class PlayingState implements GameState {
                 Particle.spawnSparkles(particles, rng, x, y, Palette.FIRE_ORANGE, 12);
                 Particle.spawnSparkles(particles, rng, x, y, Palette.FIRE_GOLD, 6);
             }
+            case BUSH_GROWN -> {
+                ctx.sound().playVineWrap();
+                Particle.spawnSparkles(particles, rng, x, y, Palette.LEAF_EMERALD, 14);
+                Particle.spawnLeaves(particles, rng, x, y, 8);
+                // If hero was standing right on top of the bush, lift them cleanly onto the newly grown top!
+                java.awt.geom.Rectangle2D.Double tileRect = new java.awt.geom.Rectangle2D.Double(x - 8, y - 8, TileMap.TILE_SIZE, TileMap.TILE_SIZE);
+                if (player.getBounds().intersects(tileRect)) {
+                    player.liftOntoTopOfTile(y - 8);
+                }
+            }
             case FIRE_EXTINGUISHED -> {
                 ctx.sound().playSteam();
                 Particle.spawnSparkles(particles, rng, x, y, Palette.STEAM, 14);

@@ -202,14 +202,14 @@ public final class Projectile extends Entity {
         int centerCol = (int) Math.floor(getCenterX() / TileMap.TILE_SIZE);
         int centerRow = (int) Math.floor(getCenterY() / TileMap.TILE_SIZE);
 
-        // 1. Check elemental scenery reactions first (Bush, Fire, Magma, Water, Ice!)
+        // 1. Check elemental scenery reactions first (Bush, Fire, Magma, Water, Ice, Stone!)
         if (kind.element() != null) {
-            TileMap.Reaction reaction = map.reactToElement(centerCol, centerRow, kind.element());
-            if (reaction != TileMap.Reaction.NONE) {
+            TileMap.ReactionOutcome outcome = map.reactToElementWithTarget(centerCol, centerRow, kind.element());
+            if (outcome.reaction() != TileMap.Reaction.NONE) {
                 active = false;
-                double rx = centerCol * TileMap.TILE_SIZE + 8;
-                double ry = centerRow * TileMap.TILE_SIZE + 8;
-                return new TileReaction(reaction, rx, ry);
+                double rx = outcome.col() * TileMap.TILE_SIZE + 8;
+                double ry = outcome.row() * TileMap.TILE_SIZE + 8;
+                return new TileReaction(outcome.reaction(), rx, ry);
             }
         }
 

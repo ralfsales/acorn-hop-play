@@ -51,7 +51,7 @@ Each stage hides **3 to 5 glowing Light Poles** — some visibly guarded and oth
 Every wild foe displays a bright colored stripe across its shell: **Red (Fire)**, **Blue (Water)**, or **Green (Grass)**:
 - **Fire > Grass:** Fox's Fireball (`F`) one-shots Grass foes, sets **Bushes (`V`)** on fire, evaporates dry **Ice** (or melts lake Ice back into water), and **destroys Vine-Wrapped Stone Bricks & Solid Magma (Obsidian)** to blast paths straight through walls!
 - **Water > Fire:** Frog's Water Shot (`F`) one-shots Fire foes, **puts out Fires (`X`) & Light Poles**, **solidifies Magma (`K`)** into walkable **Obsidian**, and **freezes Water (`~`)** into walkable **Ice** blocks!
-- **Grass > Water:** Frog's Vine Shot (`D`) wraps Water foes longer (`5.5s`) AND damages them, and **wraps Stone Bricks (`S`) & Solid Magma (Obsidian)** in vines so Fox's Fireball can destroy them!
+- **Grass > Water:** Frog's Vine Shot (`D`) wraps Water foes longer (`5.5s`) AND damages them, **grows Bushes (`V`) 1 block taller** (up to 5 blocks high — even lifting you up if you shoot down while standing on one!), and **wraps Stone Bricks (`S`) & Solid Magma (Obsidian)** in vines so Fox's Fireball can destroy them!
 - Resisted elements fizzle harmlessly — press `A` to swap between **Pip the Fox** and **Bramble the Frog** to counter each foe and solve environmental puzzles!
 
 ## Pip's Taming & Ally Squad
