@@ -95,7 +95,7 @@ src/com/acornhop/
 ├── world/
 │   ├── TileType.java         # Rich enum encapsulating tile behaviors
 │   ├── LevelData.java        # Immutable Java record for level metadata & ASCII grid
-│   ├── LevelLibrary.java     # 4 handcrafted stages (Glade, Canopy, Lagoon, Sky Islands)
+│   ├── LevelLibrary.java     # 5 handcrafted stages (Glade, Canopy, Lagoon, Sky Islands, Windward Isles)
 │   └── TileMap.java          # ASCII parser, collision queries & culled tile renderer
 ├── entity/
 │   ├── Entity.java           # Abstract base entity with AABB bounds
@@ -104,6 +104,7 @@ src/com/acornhop/
 │   ├── Critter.java          # Wild patrolling Moss-Beetle & tamed companion follow AI
 │   ├── Collectible.java      # Golden Acorns, Firefly Jars & violet Taming Crystals
 │   ├── LightPole.java        # Unified Light Pole bug spawner & respawn checkpoint
+│   ├── MovingPlatform.java   # Sideways-gliding sky platforms that carry the hero
 │   └── Particle.java         # Dust puffs, sparkles, leaves & chimney smoke
 └── gfx/
     ├── Palette.java          # Warm cozy color palette constants

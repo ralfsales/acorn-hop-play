@@ -7,6 +7,7 @@ import com.acornhop.world.TileMap;
 import com.acornhop.world.TileType;
 
 import java.awt.Graphics2D;
+import java.util.List;
 
 /**
  * Playable cozy woodland hero (Pip the Fox or Bramble the Frog).
@@ -75,6 +76,7 @@ public final class Player extends Entity {
     private boolean groundSlamming;
     private double slamStartupTimer;
     private boolean dismountHopping;
+    private MovingPlatform standingPlatform;
 
     private ActionState actionState = ActionState.IDLE;
     private double animTime;
@@ -157,6 +159,7 @@ public final class Player extends Entity {
         this.jumpBufferTimer = 0;
         this.groundSlamming = false;
         this.slamStartupTimer = 0;
+        this.standingPlatform = null;
         this.invulnTimer = 1.1;
         this.squashX = 1.0;
         this.squashY = 1.0;
@@ -167,6 +170,10 @@ public final class Player extends Entity {
     }
 
     public UpdateEvents update(double dt, InputState input, TileMap map) {
+        return update(dt, input, map, List.of());
+    }
+
+    public UpdateEvents update(double dt, InputState input, TileMap map, List<MovingPlatform> movingPlatforms) {
         animTime += dt;
         if (invulnTimer > 0) {
             invulnTimer = Math.max(0, invulnTimer - dt);
@@ -185,6 +192,11 @@ public final class Player extends Entity {
         boolean isFlyingMount = mountKind == Critter.Variant.FLYER;
         boolean isWaterMount = mountKind == Critter.Variant.WATER_STRIDER;
         boolean isDoubleJumpMount = mountKind == Critter.Variant.HOPPER;
+
+        // Carry the hero smoothly with any sideways-moving platform underfoot!
+        if (standingPlatform != null && onGround && !isFlyingMount && !groundSlamming) {
+            carryHorizontal(standingPlatform.getDeltaX(), map);
+        }
 
         // 1. Mid-air Ground Slam trigger (press Down right after jumping!)
         if (!isFlyingMount && !onGround && !groundSlamming && input.isDownJustPressed()) {
@@ -253,7 +265,7 @@ public final class Player extends Entity {
                 vy = Math.min(130.0, vy + 460.0 * dt);
             } else {
                 // Automatic cozy hover: stays level in mid-air and maintains a hover cushion above any floor/water/magma!
-                double floorDist = distanceToSurfaceBelow(map, 22.0);
+                double floorDist = distanceToSurfaceBelow(map, movingPlatforms, 22.0);
                 double desiredClearance = 12.0;
                 double bobVy = Math.sin(animTime * 4.2) * 7.5;
                 double targetHoverVy;
@@ -316,7 +328,7 @@ public final class Player extends Entity {
         moveHorizontal(dt, map);
 
         boolean wasOnGround = onGround;
-        VerticalResult vRes = moveVertical(dt, map, isWaterMount);
+        VerticalResult vRes = moveVertical(dt, map, movingPlatforms, isWaterMount);
         boolean landed = !wasOnGround && onGround && !vRes.slammed;
         if (landed) {
             squashX = 1.24;
@@ -375,8 +387,8 @@ public final class Player extends Entity {
         );
     }
 
-    /** Measures vertical pixels from the hero's feet to the nearest floor, log, water, or hazard below. */
-    private double distanceToSurfaceBelow(TileMap map, double maxCheckPx) {
+    /** Measures vertical pixels from the hero's feet to the nearest floor, log, water, hazard, or moving platform below. */
+    private double distanceToSurfaceBelow(TileMap map, List<MovingPlatform> movingPlatforms, double maxCheckPx) {
         double bottom = y + height;
         int leftCol = (int) Math.floor((x + 1) / TileMap.TILE_SIZE);
         int rightCol = (int) Math.floor((x + width - 1) / TileMap.TILE_SIZE);
@@ -396,7 +408,41 @@ public final class Player extends Entity {
                 }
             }
         }
+        for (MovingPlatform mp : movingPlatforms) {
+            if (x + width - 1 > mp.getX() && x + 1 < mp.getX() + mp.getWidth()) {
+                double dist = mp.getY() - bottom;
+                if (dist >= -2.0 && dist <= maxCheckPx) {
+                    best = Math.min(best, Math.max(0.0, dist));
+                }
+            }
+        }
         return best;
+    }
+
+    private void carryHorizontal(double dx, TileMap map) {
+        if (Math.abs(dx) < 1e-6) {
+            return;
+        }
+        x += dx;
+        int topRow = (int) Math.floor((y + 1) / TileMap.TILE_SIZE);
+        int bottomRow = (int) Math.floor((y + height - 1) / TileMap.TILE_SIZE);
+        if (dx > 0) {
+            int rightCol = (int) Math.floor((x + width) / TileMap.TILE_SIZE);
+            for (int r = topRow; r <= bottomRow; r++) {
+                if (map.isSolidAt(rightCol, r)) {
+                    x = rightCol * TileMap.TILE_SIZE - width - 0.001;
+                    break;
+                }
+            }
+        } else {
+            int leftCol = (int) Math.floor(x / TileMap.TILE_SIZE);
+            for (int r = topRow; r <= bottomRow; r++) {
+                if (map.isSolidAt(leftCol, r)) {
+                    x = (leftCol + 1) * TileMap.TILE_SIZE + 0.001;
+                    break;
+                }
+            }
+        }
     }
 
     private void moveHorizontal(double dt, TileMap map) {
@@ -434,16 +480,37 @@ public final class Player extends Entity {
         static final VerticalResult NONE = new VerticalResult(false, null, 0, 0);
     }
 
-    private VerticalResult moveVertical(double dt, TileMap map, boolean waterWalker) {
+    private VerticalResult moveVertical(double dt, TileMap map, List<MovingPlatform> movingPlatforms, boolean waterWalker) {
         double prevBottom = y + height;
         y += vy * dt;
         onGround = false;
         onWaterSurface = false;
+        standingPlatform = null;
 
         int leftCol = (int) Math.floor((x + 1) / TileMap.TILE_SIZE);
         int rightCol = (int) Math.floor((x + width - 1) / TileMap.TILE_SIZE);
 
         if (vy >= 0) {
+            // Check one-way sideways-moving sky platforms first so riding over tiles feels crisp!
+            for (MovingPlatform mp : movingPlatforms) {
+                if (x + width - 1 > mp.getX() && x + 1 < mp.getX() + mp.getWidth()) {
+                    double platTop = mp.getY();
+                    if (prevBottom <= platTop + 4.0 && y + height >= platTop) {
+                        y = platTop - height;
+                        vy = 0;
+                        onGround = true;
+                        standingPlatform = mp;
+                        if (groundSlamming) {
+                            groundSlamming = false;
+                            squashX = 1.38;
+                            squashY = 0.65;
+                            return new VerticalResult(true, null, 0, 0);
+                        }
+                        return VerticalResult.NONE;
+                    }
+                }
+            }
+
             int bottomRow = (int) Math.floor((y + height) / TileMap.TILE_SIZE);
             for (int c = leftCol; c <= rightCol; c++) {
                 TileType tile = map.getTile(c, bottomRow);
@@ -593,6 +660,7 @@ public final class Player extends Entity {
         this.jumpBufferTimer = 0;
         this.groundSlamming = false;
         this.slamStartupTimer = 0;
+        this.standingPlatform = null;
         this.invulnTimer = 1.6;
         this.squashX = 0.76;
         this.squashY = 1.28;

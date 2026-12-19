@@ -64,6 +64,7 @@ public final class SpriteBank {
     public final PixelSprite tileMagma1;
     public final PixelSprite tileObsidian;
     public final PixelSprite tileVinedObsidian;
+    public final PixelSprite movingPlatform;
 
     // Collectibles, checkpoints, critters & goal
     public final PixelSprite acorn;
@@ -128,6 +129,7 @@ public final class SpriteBank {
         this.tileMagma1 = buildMagmaTile(p, true);
         this.tileObsidian = buildObsidianTile(p);
         this.tileVinedObsidian = buildVinedObsidianTile(p);
+        this.movingPlatform = buildMovingPlatform(p);
 
         this.acorn = buildAcorn(p);
         this.fireflyJar0 = buildFireflyJar(p, false);
@@ -1503,5 +1505,21 @@ public final class SpriteBank {
             "..kkk.."
         };
         return new PixelSprite(lit ? on : off, p);
+    }
+
+    private static PixelSprite buildMovingPlatform(Map<Character, Color> p) {
+        String[] rows = {
+            ".kGGGGggGGGggGGGGGGggGGGggGGGGk.",
+            "kggGGGGggggGGggGGggGGggggGGGGggk",
+            "keeeBBeeggeBBeeeeeeBBeeggeBBeeek",
+            "kBBByBBBBBBBBBBBBBBBBBBBBBByBBBk",
+            "kbbbabbbbbbbbbbbbbbbbbbbbbbabbbk",
+            "ktbbbbbbttbbbbbbbbbbbbttbbbbbbtk",
+            ".kkttttkuukttttttttttkuukttttkk.",
+            "...kkkkuwwukkkkkkkkkkuwwukkkk...",
+            ".......kuuk..........kuuk.......",
+            "........kk............kk........"
+        };
+        return new PixelSprite(rows, p);
     }
 }

@@ -4,6 +4,7 @@ import com.acornhop.core.ElementType;
 import com.acornhop.entity.Collectible;
 import com.acornhop.entity.Critter;
 import com.acornhop.entity.LightPole;
+import com.acornhop.entity.MovingPlatform;
 import com.acornhop.gfx.PixelSprite;
 import com.acornhop.gfx.SpriteBank;
 
@@ -55,6 +56,7 @@ public final class TileMap {
     private final List<Collectible> initialCollectibles = new ArrayList<>();
     private final List<Critter> initialCritters = new ArrayList<>();
     private final List<LightPole> initialLightPoles = new ArrayList<>();
+    private final List<MovingPlatform> initialMovingPlatforms = new ArrayList<>();
 
     private final Map<Long, Double> burnTimers = new HashMap<>();
     private double animTime;
@@ -166,6 +168,27 @@ public final class TileMap {
             case '4' -> {
                 initialLightPoles.add(new LightPole(wx, wy, Critter.Variant.WATER_STRIDER));
                 yield TileType.ICE;
+            }
+            case '<' -> {
+                double startX = wx - (MovingPlatform.DEFAULT_WIDTH - TILE_SIZE) * 0.5;
+                double minX = Math.max(0, startX - 32.0);
+                double maxX = Math.min(cols * TILE_SIZE - MovingPlatform.DEFAULT_WIDTH, startX + 32.0);
+                initialMovingPlatforms.add(new MovingPlatform(startX, wy, minX, maxX, 34.0, -1));
+                yield TileType.AIR;
+            }
+            case '>' -> {
+                double startX = wx - (MovingPlatform.DEFAULT_WIDTH - TILE_SIZE) * 0.5;
+                double minX = Math.max(0, startX - 32.0);
+                double maxX = Math.min(cols * TILE_SIZE - MovingPlatform.DEFAULT_WIDTH, startX + 32.0);
+                initialMovingPlatforms.add(new MovingPlatform(startX, wy, minX, maxX, 34.0, 1));
+                yield TileType.AIR;
+            }
+            case 'M' -> {
+                double startX = wx - (MovingPlatform.DEFAULT_WIDTH - TILE_SIZE) * 0.5;
+                double minX = Math.max(0, startX - 48.0);
+                double maxX = Math.min(cols * TILE_SIZE - MovingPlatform.DEFAULT_WIDTH, startX + 48.0);
+                initialMovingPlatforms.add(new MovingPlatform(startX, wy, minX, maxX, 42.0, 1));
+                yield TileType.AIR;
             }
             case 'G' -> {
                 goalBounds = new Rectangle2D.Double(wx, wy - TILE_SIZE, 32, 32);
@@ -406,6 +429,12 @@ public final class TileMap {
     public List<LightPole> createLightPoles() {
         List<LightPole> copy = new ArrayList<>(initialLightPoles.size());
         for (LightPole pole : initialLightPoles) copy.add(pole.copy());
+        return copy;
+    }
+
+    public List<MovingPlatform> createMovingPlatforms() {
+        List<MovingPlatform> copy = new ArrayList<>(initialMovingPlatforms.size());
+        for (MovingPlatform mp : initialMovingPlatforms) copy.add(mp.copy());
         return copy;
     }
 

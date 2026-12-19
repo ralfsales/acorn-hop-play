@@ -6,6 +6,7 @@ import com.acornhop.core.TamingStats;
 import com.acornhop.entity.Collectible;
 import com.acornhop.entity.Critter;
 import com.acornhop.entity.LightPole;
+import com.acornhop.entity.MovingPlatform;
 import com.acornhop.entity.Particle;
 import com.acornhop.entity.Player;
 import com.acornhop.entity.Projectile;
@@ -58,6 +59,7 @@ public final class PlayingState implements GameState {
     private List<Collectible> collectibles = new ArrayList<>();
     private List<Critter> critters = new ArrayList<>();
     private List<LightPole> lightPoles = new ArrayList<>();
+    private List<MovingPlatform> movingPlatforms = new ArrayList<>();
     private final List<Projectile> projectiles = new ArrayList<>();
     private final List<Particle> particles = new ArrayList<>();
 
@@ -111,6 +113,7 @@ public final class PlayingState implements GameState {
         this.collectibles = tileMap.createCollectibles();
         this.critters = tileMap.createCritters();
         this.lightPoles = tileMap.createLightPoles();
+        this.movingPlatforms = tileMap.createMovingPlatforms();
         for (LightPole pole : lightPoles) {
             pole.initHiddenState(tileMap);
         }
@@ -315,8 +318,13 @@ public final class PlayingState implements GameState {
             handleMountToggle();
         }
 
+        // Update sideways-moving sky platforms first so their deltaX carries the hero cleanly!
+        for (MovingPlatform mp : movingPlatforms) {
+            mp.update(dt);
+        }
+
         // Update hero & react to physics / mount ability events
-        Player.UpdateEvents events = player.update(dt, input, tileMap);
+        Player.UpdateEvents events = player.update(dt, input, tileMap, movingPlatforms);
         if (events.jumped()) {
             ctx.sound().playJump();
             Particle.spawnDust(particles, rng, player.getCenterX(), player.getY() + player.getHeight(), 5);
@@ -972,6 +980,11 @@ public final class PlayingState implements GameState {
 
         // 2. World tiles (including covering Bushes, Ice & Stone Bricks) & cozy cabin
         tileMap.render(g, ctx.sprites(), camX, camY, w, h);
+
+        // 2.5 Sideways-moving sky platforms & their dotted air rails
+        for (MovingPlatform mp : movingPlatforms) {
+            mp.render(g, ctx.sprites(), camX, camY);
+        }
 
         // 3. Uncovered Light Poles, collectibles, unmounted critters, projectiles, hero (+ mount), particles
         for (LightPole pole : lightPoles) {

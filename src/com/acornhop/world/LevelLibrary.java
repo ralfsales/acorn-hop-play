@@ -14,7 +14,7 @@ public final class LevelLibrary {
     private LevelLibrary() {}
 
     public static List<LevelData> allLevels() {
-        return List.of(sunlitGlade(), fireflyCanopy(), lilypadLagoon(), skyIslands());
+        return List.of(sunlitGlade(), fireflyCanopy(), lilypadLagoon(), skyIslands(), windwardIsles());
     }
 
     private static LevelData sunlitGlade() {
@@ -145,6 +145,37 @@ public final class LevelLibrary {
         return new LevelData(
             "1-4  Sky Islands",
             "Leap across floating islands & blast through block walls to reach the poles!",
+            LevelData.Theme.SKY_ISLANDS,
+            rows
+        );
+    }
+
+    private static LevelData windwardIsles() {
+        // 83 columns x 14 rows — Sparse floating islets connected by 6 sideways-moving sky platforms!
+        //   4 Light Poles: '1' (Bush, col 16), 'Y' (Sky perch, col 29), '2' (Ice, col 52), '3' (Bricks, col 66)
+        //   Moving platforms: '>' (col 9, row 10), '<' (col 23, row 8), 'M' (col 37, row 9),
+        //                     '<' (col 45, row 8), '>' (col 59, row 8), '<' (col 72, row 8)
+        //         0         1         2         3         4         5         6         7         8
+        //         01234567890123456789012345678901234567890123456789012345678901234567890123456789012
+        String[] rows = {
+            "...................................................................................",
+            "...................................................................................",
+            "...................................................................................",
+            "...................................................................................",
+            ".......................F............................F..............................",
+            "......................===.W...........Q............===.....E.......................",
+            ".............................Y.A.............T..........................F..........",
+            ".........T..................####...A.A.A...........................................",
+            "........A.A...V.1.B....<.....DD..............<.....I2I.....>.....S3S....<....A.G...",
+            "..P.A.........#####..................M............#####.........#####........#####.",
+            ".#####...>.....DDD.................................DDD...........DDD..........DDD..",
+            "..DDD..............................................................................",
+            "...................................................................................",
+            "..................................................................................."
+        };
+        return new LevelData(
+            "1-5  Windward Isles",
+            "Tiny islets & gliding platforms — time your leaps!",
             LevelData.Theme.SKY_ISLANDS,
             rows
         );
