@@ -1,0 +1,433 @@
+package com.acornhop.state;
+
+import com.acornhop.core.InputState;
+import com.acornhop.gfx.Palette;
+import com.acornhop.gfx.PixelSprite;
+import com.acornhop.world.LevelData;
+import com.acornhop.world.LevelLibrary;
+import com.acornhop.world.TileMap;
+
+import java.awt.Color;
+import java.awt.Font;
+import java.awt.FontMetrics;
+import java.awt.GradientPaint;
+import java.awt.Graphics2D;
+import java.awt.event.KeyEvent;
+import java.awt.geom.Area;
+import java.awt.geom.Ellipse2D;
+import java.util.List;
+import java.util.Random;
+
+/**
+ * Cozy Mario-style interactive Overworld Map shown at the beginning of the game.
+ * Climb visually from the Sunlit Glade & Lilypad Lagoon up through floating Sky Islands
+ * to the Starlit Summit, pick any stage directly, switch between Fox and Frog, and jump right in!
+ */
+public final class WorldMapState implements GameState {
+
+    private record MapNode(int x, int y, String shortTag, Color badgeColor) {}
+    private record Star(int x, int y, double phase) {}
+
+    private static final Font HEADER_FONT = new Font(Font.MONOSPACED, Font.BOLD, 10);
+    private static final Font STAGE_FONT = new Font(Font.MONOSPACED, Font.BOLD, 10);
+    private static final Font SMALL_FONT = new Font(Font.MONOSPACED, Font.PLAIN, 8);
+    private static final Font BADGE_FONT = new Font(Font.MONOSPACED, Font.BOLD, 8);
+
+    // 6 biome nodes climbing in a cozy S-curve from forest floor -> lagoon -> floating sky -> starry summit!
+    private static final MapNode[] NODES = {
+        new MapNode(42,  132, "1-1", new Color(0x46C956)), // Sunlit Glade
+        new MapNode(116, 118, "1-2", new Color(0x5282C8)), // Firefly Canopy
+        new MapNode(206, 134, "1-3", new Color(0x2EC4E6)), // Lilypad Lagoon
+        new MapNode(262,  92, "1-4", new Color(0x63C5F2)), // Sky Islands
+        new MapNode(136,  64, "1-5", new Color(0x70D6FF)), // Windward Isles
+        new MapNode(248,  42, "1-6", new Color(0xB36BFF))  // Starlit Summit
+    };
+
+    private final GameContext ctx;
+    private final List<LevelData> levels = LevelLibrary.allLevels();
+    private final int[] poleCounts;
+    private final Star[] stars;
+
+    private int selectedIndex;
+    private double heroX;
+    private double heroY;
+    private boolean heroFacingLeft;
+    private double time;
+
+    public WorldMapState(GameContext ctx) {
+        this.ctx = ctx;
+        this.selectedIndex = Math.max(0, Math.min(levels.size() - 1, ctx.selectedLevelIndex()));
+
+        // Precompute Light Pole counts for each stage so the map card shows accurate stage info
+        this.poleCounts = new int[levels.size()];
+        for (int i = 0; i < levels.size(); i++) {
+            poleCounts[i] = new TileMap(levels.get(i)).createLightPoles().size();
+        }
+
+        // Fixed seed for crisp twinkling stars in the upper stratosphere band
+        Random rng = new Random(77L);
+        this.stars = new Star[28];
+        for (int i = 0; i < stars.length; i++) {
+            stars[i] = new Star(8 + rng.nextInt(GameContext.LOGICAL_WIDTH - 16), 20 + rng.nextInt(46), rng.nextDouble() * Math.PI * 2);
+        }
+
+        MapNode start = nodeFor(selectedIndex);
+        this.heroX = start.x();
+        this.heroY = start.y();
+    }
+
+    private MapNode nodeFor(int index) {
+        return NODES[Math.max(0, Math.min(NODES.length - 1, index))];
+    }
+
+    public int getSelectedIndex() {
+        return selectedIndex;
+    }
+
+    @Override
+    public void update(double dt, InputState input) {
+        time += dt;
+
+        int next = selectedIndex;
+        if (input.isJustPressed(KeyEvent.VK_RIGHT) || input.isJustPressed(KeyEvent.VK_UP)) {
+            next = Math.min(levels.size() - 1, selectedIndex + 1);
+        } else if (input.isJustPressed(KeyEvent.VK_LEFT) || input.isJustPressed(KeyEvent.VK_DOWN)) {
+            next = Math.max(0, selectedIndex - 1);
+        }
+
+        // Direct number key shortcuts (1..6) for instant stage selection
+        for (int i = 0; i < Math.min(levels.size(), 9); i++) {
+            if (input.isJustPressed(KeyEvent.VK_1 + i)) {
+                next = i;
+                break;
+            }
+        }
+
+        if (next != selectedIndex) {
+            MapNode cur = nodeFor(selectedIndex);
+            MapNode dst = nodeFor(next);
+            if (dst.x() != cur.x()) {
+                heroFacingLeft = dst.x() < cur.x();
+            }
+            selectedIndex = next;
+            ctx.setSelectedLevelIndex(selectedIndex);
+            ctx.sound().playAcorn();
+        }
+
+        if (input.isSwitchHeroJustPressed()) {
+            ctx.toggleHeroKind();
+            ctx.sound().playAcorn();
+        }
+
+        if (input.isMuteJustPressed()) {
+            ctx.sound().toggleMute();
+        }
+
+        // Smoothly walk/hop hero avatar toward the selected stage node
+        MapNode target = nodeFor(selectedIndex);
+        double dx = target.x() - heroX;
+        double dy = target.y() - heroY;
+        double dist = Math.hypot(dx, dy);
+        double walkSpeed = 190.0;
+        if (dist <= walkSpeed * dt) {
+            heroX = target.x();
+            heroY = target.y();
+        } else {
+            heroX += (dx / dist) * walkSpeed * dt;
+            heroY += (dy / dist) * walkSpeed * dt;
+        }
+
+        if (input.isJustPressed(KeyEvent.VK_SPACE) || input.isJustPressed(KeyEvent.VK_ENTER)) {
+            ctx.setSelectedLevelIndex(selectedIndex);
+            ctx.sound().playCheckpoint();
+            ctx.states().setState(new PlayingState(ctx, selectedIndex));
+        }
+    }
+
+    @Override
+    public void render(Graphics2D g) {
+        int w = GameContext.LOGICAL_WIDTH;
+        int h = GameContext.LOGICAL_HEIGHT;
+
+        renderOverworldLandscape(g, w, h);
+        renderTrailPaths(g);
+        renderStageNodes(g);
+        renderHeroOnMap(g);
+        renderTopHeader(g, w);
+        renderBottomStageCard(g, w, h);
+    }
+
+    private void renderOverworldLandscape(Graphics2D g, int w, int h) {
+        // 1. Continuous sky-to-stratosphere gradient (deep starry indigo -> azure -> sunlit sky)
+        g.setPaint(new GradientPaint(0, 16, new Color(0x0E1844), 0, 68, new Color(0x2B63C2)));
+        g.fillRect(0, 16, w, 54);
+        g.setPaint(new GradientPaint(0, 68, new Color(0x2B63C2), 0, 122, new Color(0x88DCFF)));
+        g.fillRect(0, 68, w, 56);
+        g.setPaint(new GradientPaint(0, 122, new Color(0x88DCFF), 0, h, new Color(0xFFEFC6)));
+        g.fillRect(0, 122, w, h - 122);
+
+        // 2. Stratosphere stars, pastel aurora & crescent moon at the top
+        for (Star s : stars) {
+            double twinkle = 0.5 + 0.5 * Math.sin(time * 2.6 + s.phase());
+            int alpha = Math.max(35, Math.min(240, (int) (220 * twinkle)));
+            g.setColor(new Color(255, 250, 215, alpha));
+            g.fillRect(s.x(), s.y(), 1, 1);
+        }
+        for (int x = 0; x < w; x += 4) {
+            int ay = (int) (34 + Math.sin(x * 0.025 + time * 0.7) * 5.0);
+            g.setColor(new Color(120, 245, 210, 32));
+            g.fillRect(x, ay, 4, 6);
+            g.setColor(new Color(175, 130, 255, 24));
+            g.fillRect(x, ay + 4, 4, 5);
+        }
+        int mx = 290;
+        int my = 34;
+        g.setColor(new Color(255, 248, 200, 38));
+        g.fillOval(mx - 16, my - 16, 32, 32);
+        Area crescent = new Area(new Ellipse2D.Double(mx - 8, my - 8, 16, 16));
+        crescent.subtract(new Area(new Ellipse2D.Double(mx - 3, my - 10, 13, 13)));
+        g.setColor(new Color(255, 246, 185));
+        g.fill(crescent);
+
+        // 3. Soft cloud band separating ground biomes from floating sky islands
+        g.setColor(new Color(255, 253, 245, 180));
+        int cloudDrift = (int) ((time * 4.0) % 64);
+        for (int x = -64 + cloudDrift; x < w + 64; x += 56) {
+            g.fillOval(x, 98, 42, 16);
+            g.fillOval(x + 18, 93, 32, 15);
+        }
+
+        // 4. Lower ground world: Sunlit Glade (left), Firefly Canopy (mid), Lilypad Lagoon (right)
+        // Distant pine hills behind canopy
+        g.setColor(new Color(0x27685B));
+        g.fillOval(68, 102, 102, 48);
+        g.setColor(new Color(0x3D8B74));
+        g.fillOval(-14, 114, 120, 54);
+
+        // Sparkling Lilypad Lagoon bay on the bottom-right (drawn BEFORE the meadow peninsula for a natural curved shoreline!)
+        g.setColor(new Color(0x1E96FF));
+        g.fillRect(142, 128, 178, 42);
+        g.setColor(new Color(0x2EC4E6));
+        g.fillOval(156, 122, 140, 32);
+
+        // Main sunlit meadow & twilight ridge peninsula overlapping the left shore cleanly
+        g.setColor(new Color(0x46C956));
+        g.fillOval(-20, 124, 185, 50);
+        g.setColor(new Color(0x2F9E57));
+        g.fillOval(76, 112, 92, 40);
+
+        // Animated water shimmer ripples
+        g.setColor(new Color(190, 248, 255, 160));
+        int shimmer = (int) (Math.sin(time * 3.5) * 3);
+        g.fillRect(178 + shimmer, 138, 12, 1);
+        g.fillRect(228 - shimmer, 132, 14, 1);
+        g.fillRect(256 + shimmer, 145, 10, 1);
+        // Cute lilypads in the lagoon
+        g.setColor(new Color(0x46C956));
+        g.fillOval(174, 142, 10, 5);
+        g.fillOval(236, 140, 12, 6);
+
+        // Mini pine silhouettes around 1-2 Firefly Canopy + twinkling forest fireflies
+        drawMiniPine(g, 92, 112, new Color(0x1B5946));
+        drawMiniPine(g, 136, 108, new Color(0x1B5946));
+        drawMiniPine(g, 18, 122, new Color(0x248A4B));
+        for (int i = 0; i < 4; i++) {
+            int fx = 96 + i * 14 + (int) (Math.sin(time * 2.2 + i) * 3);
+            int fy = 109 + (i % 2) * 8 + (int) (Math.cos(time * 2.7 + i) * 2);
+            g.setColor(Palette.FIREFLY_CORE);
+            g.fillRect(fx, fy, 2, 2);
+        }
+
+        // 5. Floating Sky Island silhouettes for Stages 1-4, 1-5, and 1-6!
+        // Stage 1-4 Sky Island (right mid)
+        drawFloatingIslandBase(g, 262, 96, 44, new Color(0x46C956), new Color(0x9E603B));
+        // Tiny stone wall prop on 1-4
+        g.setColor(new Color(0x8FA3AD));
+        g.fillRect(274, 83, 6, 8);
+        g.setColor(new Color(0xC2D4DB));
+        g.fillRect(275, 84, 2, 2);
+
+        // Stage 1-5 Windward Isles (upper center-left) + tiny live gliding sky platform!
+        drawFloatingIslandBase(g, 136, 68, 30, new Color(0x46C956), new Color(0x9E603B));
+        int platDrift = (int) Math.round(Math.sin(time * 2.0) * 14.0);
+        int mpx = 188 + platDrift;
+        int mpy = 76;
+        g.setColor(new Color(255, 253, 245, 95));
+        for (int rx = 174; rx <= 214; rx += 5) g.fillRect(rx, mpy + 2, 2, 1);
+        g.setColor(Palette.OUTLINE);
+        g.fillRect(mpx - 1, mpy - 1, 14, 6);
+        g.setColor(new Color(0x46C956));
+        g.fillRect(mpx, mpy, 12, 2);
+        g.setColor(new Color(0x9E603B));
+        g.fillRect(mpx, mpy + 2, 12, 2);
+        g.setColor(new Color(0x70D6FF));
+        g.fillRect(mpx + 2, mpy + 4, 2, 1);
+        g.fillRect(mpx + 8, mpy + 4, 2, 1);
+
+        // Stage 1-6 Starlit Summit island (top right) with mini Cozy Cabin!
+        drawFloatingIslandBase(g, 248, 46, 42, new Color(0x46C956), new Color(0x9E603B));
+        g.drawImage(ctx.sprites().cozyCabin.image(), 256, 22, 18, 18, null);
+    }
+
+    private static void drawMiniPine(Graphics2D g, int cx, int baseY, Color color) {
+        g.setColor(new Color(0x6E3D26));
+        g.fillRect(cx - 1, baseY, 3, 5);
+        g.setColor(color);
+        g.fillPolygon(new int[]{cx - 6, cx + 6, cx}, new int[]{baseY + 1, baseY + 1, baseY - 11}, 3);
+        g.fillPolygon(new int[]{cx - 5, cx + 5, cx}, new int[]{baseY - 4, baseY - 4, baseY - 14}, 3);
+    }
+
+    private static void drawFloatingIslandBase(Graphics2D g, int cx, int topY, int width, Color grass, Color dirt) {
+        int left = cx - width / 2;
+        g.setColor(Palette.OUTLINE);
+        g.fillRoundRect(left - 1, topY - 1, width + 2, 8, 4, 4);
+        g.fillPolygon(new int[]{left + 4, left + width - 4, cx}, new int[]{topY + 6, topY + 6, topY + 15}, 3);
+        g.setColor(dirt);
+        g.fillPolygon(new int[]{left + 5, left + width - 5, cx}, new int[]{topY + 5, topY + 5, topY + 13}, 3);
+        g.fillRect(left + 1, topY + 3, width - 2, 3);
+        g.setColor(grass);
+        g.fillRoundRect(left, topY, width, 4, 3, 3);
+    }
+
+    private void renderTrailPaths(Graphics2D g) {
+        for (int i = 0; i < NODES.length - 1; i++) {
+            MapNode a = NODES[i];
+            MapNode b = NODES[i + 1];
+            boolean skyPath = i >= 2;
+            int steps = 11;
+            for (int s = 1; s < steps; s++) {
+                double t = (double) s / steps;
+                // Gentle arc curve between nodes
+                double arc = Math.sin(t * Math.PI) * (i == 3 ? -8.0 : (i % 2 == 0 ? -7.0 : 5.0));
+                int px = (int) Math.round(a.x() + (b.x() - a.x()) * t);
+                int py = (int) Math.round(a.y() + (b.y() - a.y()) * t + arc);
+                g.setColor(Palette.OUTLINE);
+                g.fillOval(px - 2, py - 2, 5, 5);
+                g.setColor(skyPath ? new Color(0xFFFDF5) : Palette.TEXT_GOLD);
+                g.fillOval(px - 1, py - 1, 3, 3);
+            }
+        }
+    }
+
+    private void renderStageNodes(Graphics2D g) {
+        g.setFont(BADGE_FONT);
+        for (int i = 0; i < Math.min(levels.size(), NODES.length); i++) {
+            MapNode node = NODES[i];
+            boolean selected = (i == selectedIndex);
+            boolean cleared = ctx.isLevelCleared(i);
+
+            // Pulsing golden selection halo
+            if (selected) {
+                int pulse = (int) Math.round(Math.sin(time * 6.5) * 1.5);
+                g.setColor(new Color(255, 224, 102, 105));
+                g.fillOval(node.x() - 12 - pulse, node.y() - 7 - pulse, 24 + pulse * 2, 14 + pulse * 2);
+            }
+
+            // Stage stepping pad medallion
+            g.setColor(Palette.OUTLINE);
+            g.fillOval(node.x() - 9, node.y() - 5, 18, 10);
+            g.setColor(selected ? Palette.TEXT_GOLD : (cleared ? Palette.LEAF_EMERALD : node.badgeColor()));
+            g.fillOval(node.x() - 7, node.y() - 4, 14, 8);
+            g.setColor(new Color(255, 255, 255, 110));
+            g.fillOval(node.x() - 5, node.y() - 3, 6, 3);
+
+            // Stage number tag right beneath the node
+            String tag = cleared ? (node.shortTag() + "*") : node.shortTag();
+            drawCenteredShadow(g, tag, node.x(), node.y() + 13, selected ? Palette.TEXT_GOLD : Palette.TEXT_CREAM);
+        }
+    }
+
+    private void renderHeroOnMap(Graphics2D g) {
+        MapNode target = nodeFor(selectedIndex);
+        boolean walking = Math.hypot(target.x() - heroX, target.y() - heroY) > 1.5;
+        var heroSprites = ctx.sprites().hero(ctx.heroKind());
+        PixelSprite sprite = walking
+            ? (((int) (time * 12) % 2 == 0) ? heroSprites.run0() : heroSprites.run1())
+            : (((int) (time * 3.2) % 2 == 0) ? heroSprites.idle0() : heroSprites.idle1());
+
+        int hop = walking
+            ? (int) Math.abs(Math.sin(time * 16.0) * 4.0)
+            : (int) Math.abs(Math.sin(time * 5.0) * 3.0);
+
+        int drawX = (int) Math.round(heroX) - 8;
+        int drawY = (int) Math.round(heroY) - 16 - hop;
+
+        // Soft drop shadow on the node pad
+        g.setColor(new Color(20, 14, 28, 95));
+        g.fillOval((int) Math.round(heroX) - 5, (int) Math.round(heroY) - 2, 10, 4);
+
+        g.drawImage(sprite.image(heroFacingLeft), drawX, drawY, null);
+
+        // Little bouncing golden pointer above the hero
+        int arrowY = drawY - 6 + (int) Math.round(Math.sin(time * 7.0) * 1.5);
+        int cx = (int) Math.round(heroX);
+        g.setColor(Palette.OUTLINE);
+        g.fillPolygon(new int[]{cx - 4, cx + 4, cx}, new int[]{arrowY - 1, arrowY - 1, arrowY + 4}, 3);
+        g.setColor(Palette.TEXT_GOLD);
+        g.fillPolygon(new int[]{cx - 3, cx + 3, cx}, new int[]{arrowY, arrowY, arrowY + 3}, 3);
+    }
+
+    private void renderTopHeader(Graphics2D g, int w) {
+        g.setColor(Palette.UI_BG);
+        g.fillRect(0, 0, w, 16);
+        g.setColor(Palette.UI_BORDER);
+        g.fillRect(0, 16, w, 1);
+
+        g.setFont(HEADER_FONT);
+        drawShadow(g, "ACORN HOP", 6, 11, Palette.TEXT_GOLD);
+        g.setFont(SMALL_FONT);
+        drawShadow(g, "WORLD MAP", 68, 11, Palette.TEXT_MINT);
+
+        String heroBadge = "[A] " + ctx.heroKind().displayName();
+        FontMetrics fm = g.getFontMetrics();
+        Color heroColor = ctx.heroKind() == com.acornhop.gfx.SpriteBank.HeroKind.FOX
+            ? Palette.FIRE_GOLD
+            : Palette.TEXT_MINT;
+        drawShadow(g, heroBadge, w - fm.stringWidth(heroBadge) - 6, 11, heroColor);
+    }
+
+    private void renderBottomStageCard(Graphics2D g, int w, int h) {
+        int cardX = 4;
+        int cardY = h - 34;
+        int cardW = w - 8;
+        int cardH = 31;
+
+        g.setColor(Palette.UI_BG);
+        g.fillRoundRect(cardX, cardY, cardW, cardH, 7, 7);
+        g.setColor(Palette.UI_BORDER);
+        g.drawRoundRect(cardX, cardY, cardW, cardH, 7, 7);
+
+        LevelData level = levels.get(selectedIndex);
+        boolean cleared = ctx.isLevelCleared(selectedIndex);
+
+        // Top line of card: Stage name + pole count + cleared badge
+        g.setFont(STAGE_FONT);
+        drawShadow(g, level.name(), cardX + 8, cardY + 11, Palette.TEXT_GOLD);
+
+        g.setFont(SMALL_FONT);
+        String rightMeta = poleCounts[selectedIndex] + " Poles" + (cleared ? "  CLEARED!" : "");
+        FontMetrics fm = g.getFontMetrics();
+        int metaX = cardX + cardW - fm.stringWidth(rightMeta) - 8;
+        g.drawImage(ctx.sprites().miniLightPoleOn.image(), metaX - 10, cardY + 4, null);
+        drawShadow(g, rightMeta, metaX, cardY + 11, cleared ? Palette.LEAF_EMERALD : Palette.TEXT_CREAM);
+
+        // Middle line: concise stage subtitle
+        drawShadow(g, level.subtitle(), cardX + 8, cardY + 20, Palette.TEXT_CREAM);
+
+        // Bottom line: crisp interactive controls hint
+        String prompt = "Arrows/1-6: Pick Stage   SPACE/ENTER: Play   W: Sound";
+        drawCenteredShadow(g, prompt, w / 2, cardY + 28, Palette.TEXT_MINT);
+    }
+
+    private static void drawShadow(Graphics2D g, String text, int x, int y, Color color) {
+        g.setColor(Palette.OUTLINE);
+        g.drawString(text, x + 1, y + 1);
+        g.setColor(color);
+        g.drawString(text, x, y);
+    }
+
+    private static void drawCenteredShadow(Graphics2D g, String text, int cx, int y, Color color) {
+        FontMetrics fm = g.getFontMetrics();
+        drawShadow(g, text, cx - fm.stringWidth(text) / 2, y, color);
+    }
+}

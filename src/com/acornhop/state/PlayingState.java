@@ -93,10 +93,15 @@ public final class PlayingState implements GameState {
     private double chimneyTimer;
 
     public PlayingState(GameContext ctx) {
+        this(ctx, 0);
+    }
+
+    public PlayingState(GameContext ctx, int startLevelIndex) {
         this.ctx = ctx;
         this.bg = new BackgroundRenderer(GameContext.LOGICAL_WIDTH, GameContext.LOGICAL_HEIGHT);
         this.camera = new Camera(GameContext.LOGICAL_WIDTH, GameContext.LOGICAL_HEIGHT);
-        loadLevel(0, List.of());
+        int clamped = Math.max(0, Math.min(levels.size() - 1, startLevelIndex));
+        loadLevel(clamped, List.of());
     }
 
     /** Public helper for jumping straight to a stage index (handy for testing/level select). */
@@ -254,7 +259,8 @@ public final class PlayingState implements GameState {
         }
         if (paused) {
             if (input.isTitleJustPressed()) {
-                ctx.states().setState(new TitleState(ctx));
+                ctx.setSelectedLevelIndex(levelIndex);
+                ctx.states().setState(new WorldMapState(ctx));
             }
             return;
         }
@@ -295,11 +301,14 @@ public final class PlayingState implements GameState {
         if (stageClearTimer > 0) {
             stageClearTimer -= dt;
             if (stageClearTimer <= 0) {
+                ctx.markLevelCleared(levelIndex);
                 if (levelIndex + 1 < levels.size()) {
+                    ctx.setSelectedLevelIndex(levelIndex + 1);
                     List<Critter> squad = getActiveAllies();
                     player.dismount(false);
                     loadLevel(levelIndex + 1, squad);
                 } else {
+                    ctx.setSelectedLevelIndex(levelIndex);
                     ctx.states().setState(new VictoryState(
                         ctx,
                         totalAcorns,
@@ -1162,7 +1171,7 @@ public final class PlayingState implements GameState {
         drawCenteredText(g, "Arrows : Move/Aim   SPACE : Jump", w / 2, y + 58, Palette.SPARKLE_GOLD);
         drawCenteredText(g, "Mid-air Down : Ground Slam (Brick/Ice)", w / 2, y + 70, Palette.WATER_MINT);
         drawCenteredText(g, "A : Switch Hero   S : Ride Ally", w / 2, y + 82, Palette.TAME_PINK);
-        drawCenteredText(g, "W : Sound   E : Back to Title", w / 2, y + 93, Palette.TEXT_CORAL);
+        drawCenteredText(g, "W : Sound   E : World Map", w / 2, y + 93, Palette.TEXT_CORAL);
     }
 
     private static void drawShadowText(Graphics2D g, String text, int x, int y, Color color) {

@@ -34,7 +34,7 @@ java -cp out com.acornhop.Main
 | `S` | **Ride / Dismount** a nearby tamed ally for its mount ability |
 | `Q` (or `Esc`) | Pause / Resume |
 | `W` | Mute / unmute procedural chiptune SFX |
-| `E` | Return to Title *(while paused)* |
+| `E` | Return to World Map *(while paused)* |
 | `R` | Respawn at last reached/doused Light Pole |
 
 ## Main Goal: Turn Off the Light Poles!
@@ -90,6 +90,7 @@ src/com/acornhop/
 │   ├── StateMachine.java     # Clean screen lifecycle transitions
 │   ├── GameContext.java      # Dependency Injection container for shared services
 │   ├── TitleState.java       # Animated title & hero picker
+│   ├── WorldMapState.java    # Interactive overworld map menu to select any stage
 │   ├── PlayingState.java     # Active gameplay, HUD, collisions & pause
 │   └── VictoryState.java     # Celebration screen
 ├── world/

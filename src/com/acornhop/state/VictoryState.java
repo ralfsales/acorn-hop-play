@@ -51,7 +51,7 @@ public final class VictoryState implements GameState {
             ctx.sound().playCheckpoint();
             ctx.states().setState(new PlayingState(ctx));
         } else if (input.isJustPressed(KeyEvent.VK_ESCAPE)) {
-            ctx.states().setState(new TitleState(ctx));
+            ctx.states().setState(new WorldMapState(ctx));
         }
     }
 
@@ -110,7 +110,7 @@ public final class VictoryState implements GameState {
         g.setFont(HINT_FONT);
         drawCentered(g, rating, w / 2, by + 91, Palette.TEXT_MINT);
 
-        drawCentered(g, "ENTER / SPACE: Play Again    ESC: Title", w / 2, h - 6, Palette.TEXT_CREAM);
+        drawCentered(g, "ENTER / SPACE: Play Again    ESC: World Map", w / 2, h - 6, Palette.TEXT_CREAM);
     }
 
     private static void drawCentered(Graphics2D g, String text, int cx, int y, Color color) {

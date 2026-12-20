@@ -4,6 +4,9 @@ import com.acornhop.core.InputState;
 import com.acornhop.core.SoundSynth;
 import com.acornhop.gfx.SpriteBank;
 
+import java.util.HashSet;
+import java.util.Set;
+
 /**
  * Shared immutable/mutable services passed to every GameState (Dependency Injection).
  */
@@ -16,6 +19,8 @@ public final class GameContext {
     private final SoundSynth sound;
     private final StateMachine stateMachine;
     private SpriteBank.HeroKind heroKind = SpriteBank.HeroKind.FOX;
+    private int selectedLevelIndex;
+    private final Set<Integer> clearedLevels = new HashSet<>();
 
     public GameContext(SpriteBank sprites, SoundSynth sound, StateMachine stateMachine) {
         this.sprites = sprites;
@@ -30,6 +35,13 @@ public final class GameContext {
     public SpriteBank.HeroKind heroKind() { return heroKind; }
     public void setHeroKind(SpriteBank.HeroKind kind) { this.heroKind = kind; }
     public void toggleHeroKind() { this.heroKind = this.heroKind.next(); }
+
+    public int selectedLevelIndex() { return selectedLevelIndex; }
+    public void setSelectedLevelIndex(int index) { this.selectedLevelIndex = Math.max(0, index); }
+
+    public void markLevelCleared(int index) { clearedLevels.add(index); }
+    public boolean isLevelCleared(int index) { return clearedLevels.contains(index); }
+    public int clearedCount() { return clearedLevels.size(); }
 
     public boolean isValidInput(InputState input) {
         return input != null;

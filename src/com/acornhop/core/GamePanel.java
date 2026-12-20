@@ -4,7 +4,7 @@ import com.acornhop.gfx.Palette;
 import com.acornhop.gfx.SpriteBank;
 import com.acornhop.state.GameContext;
 import com.acornhop.state.StateMachine;
-import com.acornhop.state.TitleState;
+import com.acornhop.state.WorldMapState;
 
 import javax.swing.JPanel;
 import java.awt.Dimension;
@@ -41,7 +41,7 @@ public final class GamePanel extends JPanel {
         SpriteBank sprites = new SpriteBank();
         SoundSynth sound = new SoundSynth();
         GameContext ctx = new GameContext(sprites, sound, stateMachine);
-        stateMachine.setState(new TitleState(ctx));
+        stateMachine.setState(new WorldMapState(ctx));
 
         this.gameLoop = new GameLoop(this::tick, this::repaint);
 

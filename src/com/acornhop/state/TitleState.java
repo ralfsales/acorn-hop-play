@@ -50,7 +50,7 @@ public final class TitleState implements GameState {
 
         if (input.isJustPressed(KeyEvent.VK_ENTER) || input.isJustPressed(KeyEvent.VK_SPACE)) {
             ctx.sound().playCheckpoint();
-            ctx.states().setState(new PlayingState(ctx));
+            ctx.states().setState(new WorldMapState(ctx));
         }
     }
 
