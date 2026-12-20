@@ -19,9 +19,9 @@ import java.util.List;
 public final class Critter extends Entity {
 
     public enum Variant {
-        HOPPER("Hopper Beetle", "2xJump"),
-        FLYER("Winged Beetle", "Fly"),
-        WATER_STRIDER("Water Spider", "Water");
+        HOPPER("Beetle-Bot", "2xJump"),
+        FLYER("Wing-Bot", "Fly"),
+        WATER_STRIDER("Strider-Bot", "Water");
 
         private final String displayName;
         private final String mountTag;
