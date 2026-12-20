@@ -18,6 +18,8 @@ public final class LevelLibrary {
             sunlitGlade(),
             fireflyCanopy(),
             lilypadLagoon(),
+            driftwoodRapids(),
+            openAtoll(),
             skyIslands(),
             windwardIsles(),
             starlitStratosphere()
@@ -114,6 +116,66 @@ public final class LevelLibrary {
         );
     }
 
+    private static LevelData driftwoodRapids() {
+        // 78 columns x 14 rows — Water stage with ONLY sideways-moving platforms over wide water!
+        //   Zero static floating platforms ('='). 5 moving platforms: '>', 'M', '<', 'M', '>'
+        //   4 Light Poles: '1' (Bush, col 17), '4' (Ice, col 32), '3' (Bricks, col 54), 'Z' (Shore, col 67)
+        //         0         1         2         3         4         5         6         7
+        //         012345678901234567890123456789012345678901234567890123456789012345678901234567
+        String[] rows = {
+            "..............................................................................",
+            "..............................................................................",
+            "..............................................................................",
+            "..............................................................................",
+            "..............................................................................",
+            "..............................................................................",
+            ".........................Q.....................W...............F..............",
+            ".........A.A............T.............F......A.A............T.................",
+            "..............................................................................",
+            "..........>.............M.............<.......M.............>.................",
+            "..P..A......U..V.1.A......U....I4I.........U.........S3S......U..Z.V.A.G......",
+            "#######~~~~~~~~#####~~~~~~~~~~#####~~~~~~~~~~~~~~~~~#####~~~~~~~~#############",
+            "DDDDDDD~~~~~~~~DDDDD~~~~~~~~~~DDDDD~~~~~~~~~~~~~~~~~DDDDD~~~~~~~~DDDDDDDDDDDDD",
+            "DDDDDDD~~~~~~~~DDDDD~~~~~~~~~~DDDDD~~~~~~~~~~~~~~~~~DDDDD~~~~~~~~DDDDDDDDDDDDD"
+        };
+        return new LevelData(
+            "1-4  Driftwood Rapids",
+            "Ride gliding platforms over wide lagoon waters!",
+            LevelData.Theme.LAGOON,
+            rows
+        );
+    }
+
+    private static LevelData openAtoll() {
+        // 76 columns x 14 rows — Pure open-water stage with NO floating platforms at all!
+        //   Only grassy islands for start, 4 Light Poles ('Z','4','1','3'), and the Cabin.
+        //   Cross by freezing water into Ice stepping stones (Frog Water Shot) or riding Strider-Bots!
+        //         0         1         2         3         4         5         6         7
+        //         0123456789012345678901234567890123456789012345678901234567890123456789012345
+        String[] rows = {
+            "............................................................................",
+            "............................................................................",
+            "............................................................................",
+            "............................................................................",
+            "............................................................................",
+            "............................................................................",
+            "............................................................................",
+            ".............................Q...............................E..............",
+            "............................................F.......T.......F...............",
+            "..........A...A.............F.............A...A...........A...A.............",
+            "..P..A.....U......V.Z.T....U.......I4I.....U.......V1V.....U......S3S.A.G...",
+            "#######~~~~~~~~~~~#####~~~~~~~~~~~#####~~~~~~~~~~~#####~~~~~~~~~~~##########",
+            "DDDDDDD~~~~~~~~~~~DDDDD~~~~~~~~~~~DDDDD~~~~~~~~~~~DDDDD~~~~~~~~~~~DDDDDDDDDD",
+            "DDDDDDD~~~~~~~~~~~DDDDD~~~~~~~~~~~DDDDD~~~~~~~~~~~DDDDD~~~~~~~~~~~DDDDDDDDDD"
+        };
+        return new LevelData(
+            "1-5  Open Atoll",
+            "Freeze ice stepping stones or ride Strider-Bots!",
+            LevelData.Theme.LAGOON,
+            rows
+        );
+    }
+
     private static LevelData skyIslands() {
         // 76 columns x 14 rows — Floating Sky Islands with 4 Light Poles ('3','2','Y','1')
         // and roofed destructible Stone Brick, Ice, Bush & Magma walls you MUST break to pass!
@@ -150,7 +212,7 @@ public final class LevelLibrary {
         rows[10] = "##########..DDDDDDDDDDDDD..###########...................##KKK##############";
         rows[11] = ".DDDDDDDD....DDDDDDDDDDD....DDDDDDDDD.....................DKKKDDDDDDDDDDDDDD";
         return new LevelData(
-            "1-4  Sky Islands",
+            "1-6  Sky Islands",
             "Leap across floating islands & blast through block walls to reach the poles!",
             LevelData.Theme.SKY_ISLANDS,
             rows
@@ -181,7 +243,7 @@ public final class LevelLibrary {
             "..................................................................................."
         };
         return new LevelData(
-            "1-5  Windward Isles",
+            "1-7  Windward Isles",
             "Tiny islets & gliding platforms — time your leaps!",
             LevelData.Theme.SKY_ISLANDS,
             rows
@@ -221,7 +283,7 @@ public final class LevelLibrary {
             "................................................................................"
         };
         return new LevelData(
-            "1-6  Starlit Summit",
+            "1-8  Starlit Summit",
             "Climb above the clouds to the starry sky summit!",
             LevelData.Theme.HIGH_SKY,
             rows

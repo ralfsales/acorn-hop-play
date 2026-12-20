@@ -33,14 +33,16 @@ public final class WorldMapState implements GameState {
     private static final Font SMALL_FONT = new Font(Font.MONOSPACED, Font.PLAIN, 8);
     private static final Font BADGE_FONT = new Font(Font.MONOSPACED, Font.BOLD, 8);
 
-    // 6 biome nodes climbing in a cozy S-curve from forest floor -> lagoon -> floating sky -> starry summit!
+    // 8 biome nodes climbing from forest -> 3 water stages -> 3 floating sky stages to the starry summit!
     private static final MapNode[] NODES = {
-        new MapNode(42,  132, "1-1", new Color(0x46C956)), // Sunlit Glade
-        new MapNode(116, 118, "1-2", new Color(0x5282C8)), // Firefly Canopy
-        new MapNode(206, 134, "1-3", new Color(0x2EC4E6)), // Lilypad Lagoon
-        new MapNode(262,  92, "1-4", new Color(0x63C5F2)), // Sky Islands
-        new MapNode(136,  64, "1-5", new Color(0x70D6FF)), // Windward Isles
-        new MapNode(248,  42, "1-6", new Color(0xB36BFF))  // Starlit Summit
+        new MapNode(32,  134, "1-1", new Color(0x46C956)), // Sunlit Glade
+        new MapNode(90,  118, "1-2", new Color(0x5282C8)), // Firefly Canopy
+        new MapNode(152, 134, "1-3", new Color(0x2EC4E6)), // Lilypad Lagoon
+        new MapNode(216, 136, "1-4", new Color(0x38D9E8)), // Driftwood Rapids
+        new MapNode(282, 128, "1-5", new Color(0x1E96FF)), // Open Atoll
+        new MapNode(254,  86, "1-6", new Color(0x63C5F2)), // Sky Islands
+        new MapNode(136,  64, "1-7", new Color(0x70D6FF)), // Windward Isles
+        new MapNode(246,  42, "1-8", new Color(0xB36BFF))  // Starlit Summit
     };
 
     private final GameContext ctx;
@@ -197,63 +199,78 @@ public final class WorldMapState implements GameState {
             g.fillOval(x + 18, 93, 32, 15);
         }
 
-        // 4. Lower ground world: Sunlit Glade (left), Firefly Canopy (mid), Lilypad Lagoon (right)
+        // 4. Lower ground world: Forest (1-1, 1-2) flowing into wide Lagoon Sea (1-3, 1-4, 1-5)
         // Distant pine hills behind canopy
         g.setColor(new Color(0x27685B));
-        g.fillOval(68, 102, 102, 48);
+        g.fillOval(50, 102, 86, 46);
         g.setColor(new Color(0x3D8B74));
-        g.fillOval(-14, 114, 120, 54);
+        g.fillOval(-18, 114, 106, 54);
 
-        // Sparkling Lilypad Lagoon bay on the bottom-right (drawn BEFORE the meadow peninsula for a natural curved shoreline!)
+        // Wide sparkling Lagoon Sea spanning the lower center-right (drawn BEFORE the meadow peninsula!)
         g.setColor(new Color(0x1E96FF));
-        g.fillRect(142, 128, 178, 42);
+        g.fillRect(114, 124, 206, 46);
         g.setColor(new Color(0x2EC4E6));
-        g.fillOval(156, 122, 140, 32);
+        g.fillOval(124, 120, 186, 34);
 
-        // Main sunlit meadow & twilight ridge peninsula overlapping the left shore cleanly
+        // Main sunlit meadow & twilight ridge peninsula curving smoothly into the lagoon shore
         g.setColor(new Color(0x46C956));
-        g.fillOval(-20, 124, 185, 50);
+        g.fillOval(-24, 124, 152, 50);
         g.setColor(new Color(0x2F9E57));
-        g.fillOval(76, 112, 92, 40);
+        g.fillOval(56, 110, 74, 38);
 
-        // Animated water shimmer ripples
-        g.setColor(new Color(190, 248, 255, 160));
+        // Animated water shimmer ripples across all 3 water biomes
+        g.setColor(new Color(190, 248, 255, 165));
         int shimmer = (int) (Math.sin(time * 3.5) * 3);
-        g.fillRect(178 + shimmer, 138, 12, 1);
-        g.fillRect(228 - shimmer, 132, 14, 1);
-        g.fillRect(256 + shimmer, 145, 10, 1);
-        // Cute lilypads in the lagoon
-        g.setColor(new Color(0x46C956));
-        g.fillOval(174, 142, 10, 5);
-        g.fillOval(236, 140, 12, 6);
+        g.fillRect(142 + shimmer, 146, 12, 1);
+        g.fillRect(184 - shimmer, 127, 14, 1);
+        g.fillRect(244 + shimmer, 142, 12, 1);
+        g.fillRect(288 - shimmer, 140, 10, 1);
 
-        // Mini pine silhouettes around 1-2 Firefly Canopy + twinkling forest fireflies
-        drawMiniPine(g, 92, 112, new Color(0x1B5946));
-        drawMiniPine(g, 136, 108, new Color(0x1B5946));
-        drawMiniPine(g, 18, 122, new Color(0x248A4B));
+        // Cute lilypads at 1-3, miniature gliding raft at 1-4, and grassy sea-atoll islets at 1-5!
+        g.setColor(new Color(0x46C956));
+        g.fillOval(134, 138, 10, 5);
+        g.fillOval(166, 142, 11, 5);
+        int raftDrift = (int) Math.round(Math.sin(time * 2.3) * 10.0);
+        int rfx = 186 + raftDrift;
+        int rfy = 123;
+        g.setColor(Palette.OUTLINE);
+        g.fillRect(rfx - 1, rfy - 1, 12, 5);
+        g.setColor(new Color(0x46C956));
+        g.fillRect(rfx, rfy, 10, 2);
+        g.setColor(new Color(0x9E603B));
+        g.fillRect(rfx, rfy + 2, 10, 1);
+        // Tiny grassy sea atoll mound around 1-5
+        g.setColor(new Color(0x9E603B));
+        g.fillOval(268, 126, 28, 9);
+        g.setColor(new Color(0x46C956));
+        g.fillOval(268, 124, 28, 7);
+
+        // Mini pine silhouettes around 1-1 / 1-2 + twinkling forest fireflies
+        drawMiniPine(g, 70, 112, new Color(0x1B5946));
+        drawMiniPine(g, 108, 108, new Color(0x1B5946));
+        drawMiniPine(g, 14, 124, new Color(0x248A4B));
         for (int i = 0; i < 4; i++) {
-            int fx = 96 + i * 14 + (int) (Math.sin(time * 2.2 + i) * 3);
-            int fy = 109 + (i % 2) * 8 + (int) (Math.cos(time * 2.7 + i) * 2);
+            int fx = 72 + i * 13 + (int) (Math.sin(time * 2.2 + i) * 3);
+            int fy = 108 + (i % 2) * 8 + (int) (Math.cos(time * 2.7 + i) * 2);
             g.setColor(Palette.FIREFLY_CORE);
             g.fillRect(fx, fy, 2, 2);
         }
 
-        // 5. Floating Sky Island silhouettes for Stages 1-4, 1-5, and 1-6!
-        // Stage 1-4 Sky Island (right mid)
-        drawFloatingIslandBase(g, 262, 96, 44, new Color(0x46C956), new Color(0x9E603B));
-        // Tiny stone wall prop on 1-4
+        // 5. Floating Sky Island silhouettes for Stages 1-6, 1-7, and 1-8!
+        // Stage 1-6 Sky Islands (right mid)
+        drawFloatingIslandBase(g, 254, 90, 44, new Color(0x46C956), new Color(0x9E603B));
         g.setColor(new Color(0x8FA3AD));
-        g.fillRect(274, 83, 6, 8);
+        g.fillRect(267, 77, 6, 8);
         g.setColor(new Color(0xC2D4DB));
-        g.fillRect(275, 84, 2, 2);
+        g.fillRect(268, 78, 2, 2);
 
-        // Stage 1-5 Windward Isles (upper center-left) + tiny live gliding sky platform!
+        // Stage 1-7 Windward Isles (upper center-left) + tiny live gliding sky platform!
         drawFloatingIslandBase(g, 136, 68, 30, new Color(0x46C956), new Color(0x9E603B));
         int platDrift = (int) Math.round(Math.sin(time * 2.0) * 14.0);
-        int mpx = 188 + platDrift;
+        int mpx = 186 + platDrift;
         int mpy = 76;
         g.setColor(new Color(255, 253, 245, 95));
-        for (int rx = 174; rx <= 214; rx += 5) g.fillRect(rx, mpy + 2, 2, 1);
+        for (int rx = 172; rx <= 212; rx += 5) g.fillRect(rx, mpy + 2, 2, 1);
         g.setColor(Palette.OUTLINE);
         g.fillRect(mpx - 1, mpy - 1, 14, 6);
         g.setColor(new Color(0x46C956));
@@ -264,9 +281,9 @@ public final class WorldMapState implements GameState {
         g.fillRect(mpx + 2, mpy + 4, 2, 1);
         g.fillRect(mpx + 8, mpy + 4, 2, 1);
 
-        // Stage 1-6 Starlit Summit island (top right) with mini Cozy Cabin!
-        drawFloatingIslandBase(g, 248, 46, 42, new Color(0x46C956), new Color(0x9E603B));
-        g.drawImage(ctx.sprites().cozyCabin.image(), 256, 22, 18, 18, null);
+        // Stage 1-8 Starlit Summit island (top right) with mini Cozy Cabin!
+        drawFloatingIslandBase(g, 246, 46, 42, new Color(0x46C956), new Color(0x9E603B));
+        g.drawImage(ctx.sprites().cozyCabin.image(), 254, 22, 18, 18, null);
     }
 
     private static void drawMiniPine(Graphics2D g, int cx, int baseY, Color color) {
@@ -293,12 +310,12 @@ public final class WorldMapState implements GameState {
         for (int i = 0; i < NODES.length - 1; i++) {
             MapNode a = NODES[i];
             MapNode b = NODES[i + 1];
-            boolean skyPath = i >= 2;
-            int steps = 11;
+            boolean skyPath = i >= 4;
+            int steps = (i == 5 || i == 6) ? 11 : 7;
             for (int s = 1; s < steps; s++) {
                 double t = (double) s / steps;
-                // Gentle arc curve between nodes
-                double arc = Math.sin(t * Math.PI) * (i == 3 ? -8.0 : (i % 2 == 0 ? -7.0 : 5.0));
+                // Gentle arc curve between nodes (clears moving platform icons cleanly!)
+                double arc = Math.sin(t * Math.PI) * (i == 5 ? -9.0 : (i % 2 == 0 ? -6.0 : 5.0));
                 int px = (int) Math.round(a.x() + (b.x() - a.x()) * t);
                 int py = (int) Math.round(a.y() + (b.y() - a.y()) * t + arc);
                 g.setColor(Palette.OUTLINE);
@@ -415,7 +432,7 @@ public final class WorldMapState implements GameState {
         drawShadow(g, level.subtitle(), cardX + 8, cardY + 20, Palette.TEXT_CREAM);
 
         // Bottom line: crisp interactive controls hint
-        String prompt = "Arrows/1-6: Pick Stage   SPACE/ENTER: Play   W: Sound";
+        String prompt = "Arrows/1-8: Pick Stage   SPACE/ENTER: Play   W: Sound";
         drawCenteredShadow(g, prompt, w / 2, cardY + 28, Palette.TEXT_MINT);
     }
 
