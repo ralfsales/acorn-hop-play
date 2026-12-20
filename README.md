@@ -95,7 +95,7 @@ src/com/acornhop/
 ├── world/
 │   ├── TileType.java         # Rich enum encapsulating tile behaviors
 │   ├── LevelData.java        # Immutable Java record for level metadata & ASCII grid
-│   ├── LevelLibrary.java     # 5 handcrafted stages (Glade, Canopy, Lagoon, Sky Islands, Windward Isles)
+│   ├── LevelLibrary.java     # 6 handcrafted stages (Glade, Canopy, Lagoon, Sky Islands, Windward, Starlit Summit)
 │   └── TileMap.java          # ASCII parser, collision queries & culled tile renderer
 ├── entity/
 │   ├── Entity.java           # Abstract base entity with AABB bounds

@@ -34,6 +34,7 @@ public record LevelData(
         SUNLIT,
         TWILIGHT,
         LAGOON,
-        SKY_ISLANDS
+        SKY_ISLANDS,
+        HIGH_SKY
     }
 }

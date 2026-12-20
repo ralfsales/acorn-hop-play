@@ -968,8 +968,10 @@ public final class PlayingState implements GameState {
         int camX = camera.getRenderX();
         int camY = camera.getRenderY();
 
-        // 1. Parallax forest / lagoon backdrop
-        bg.render(g, camera.getX(), tileMap.getLevelData().theme());
+        // 1. Parallax forest / lagoon / stratosphere backdrop (altitude-reactive for tall climbs!)
+        double maxCamY = Math.max(1.0, tileMap.getHeightPx() - h);
+        double altitudeRatio = (tileMap.getHeightPx() > h) ? (1.0 - camera.getY() / maxCamY) : 0.0;
+        bg.render(g, camera.getX(), altitudeRatio, tileMap.getLevelData().theme());
 
         // 1.5 Soft golden hint glow behind Bushes / Ice / Stone Bricks hiding a lit Light Pole
         for (LightPole pole : lightPoles) {
