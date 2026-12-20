@@ -96,7 +96,7 @@ src/com/acornhop/
 ├── world/
 │   ├── TileType.java         # Rich enum encapsulating tile behaviors
 │   ├── LevelData.java        # Immutable Java record for level metadata & ASCII grid
-│   ├── LevelLibrary.java     # 8 handcrafted stages (Glade, Canopy, 3 Lagoon stages, 3 Sky stages)
+│   ├── LevelLibrary.java     # 9 handcrafted stages (2 Forest, 4 Lagoon/Water, 3 Sky stages)
 │   └── TileMap.java          # ASCII parser, collision queries & culled tile renderer
 ├── entity/
 │   ├── Entity.java           # Abstract base entity with AABB bounds

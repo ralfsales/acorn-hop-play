@@ -20,6 +20,7 @@ public final class LevelLibrary {
             lilypadLagoon(),
             driftwoodRapids(),
             openAtoll(),
+            skywardShoals(),
             skyIslands(),
             windwardIsles(),
             starlitStratosphere()
@@ -176,6 +177,38 @@ public final class LevelLibrary {
         );
     }
 
+    private static LevelData skywardShoals() {
+        // 80 columns x 14 rows — 100% open water below, floating moving platforms, and
+        // 4 Light Poles perched on HIGH floating islands reachable only by hopping from
+        // moving platforms or flying up on a Wing-Bot!
+        //   6 Moving Platforms: '>' (9,9), 'M' (22,9), '<' (35,8), 'M' (48,9), '<' (56,8), '>' (68,8)
+        //   4 High Light Poles: '1' (15,6), '2' (29,6), 'Y' (41,5), '3' (62,5)
+        //         0         1         2         3         4         5         6         7
+        //         01234567890123456789012345678901234567890123456789012345678901234567890123456789
+        String[] rows = {
+            "................................................................................",
+            "................................................................................",
+            "................................................................................",
+            "..............................................................T.................",
+            ".....................................................................E..........",
+            ".......................Q................AYF......W...........S3S................",
+            ".............V.1.A..........I2I........#####............F...#####.........A.G...",
+            ".............#####....T....#####........DDD..................DDD.........######.",
+            "..P.A.........DDD...........DDD....<....................<...........>.....DDDD..",
+            ".#####...>............M.........................M...............................",
+            "..DDD......U.........................U..............................U...........",
+            "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
+            "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
+            "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~"
+        };
+        return new LevelData(
+            "1-6  Skyward Shoals",
+            "Hop from gliding platforms or fly up to high islets!",
+            LevelData.Theme.LAGOON,
+            rows
+        );
+    }
+
     private static LevelData skyIslands() {
         // 76 columns x 14 rows — Floating Sky Islands with 4 Light Poles ('3','2','Y','1')
         // and roofed destructible Stone Brick, Ice, Bush & Magma walls you MUST break to pass!
@@ -212,7 +245,7 @@ public final class LevelLibrary {
         rows[10] = "##########..DDDDDDDDDDDDD..###########...................##KKK##############";
         rows[11] = ".DDDDDDDD....DDDDDDDDDDD....DDDDDDDDD.....................DKKKDDDDDDDDDDDDDD";
         return new LevelData(
-            "1-6  Sky Islands",
+            "1-7  Sky Islands",
             "Leap across floating islands & blast through block walls to reach the poles!",
             LevelData.Theme.SKY_ISLANDS,
             rows
@@ -243,7 +276,7 @@ public final class LevelLibrary {
             "..................................................................................."
         };
         return new LevelData(
-            "1-7  Windward Isles",
+            "1-8  Windward Isles",
             "Tiny islets & gliding platforms — time your leaps!",
             LevelData.Theme.SKY_ISLANDS,
             rows
@@ -283,7 +316,7 @@ public final class LevelLibrary {
             "................................................................................"
         };
         return new LevelData(
-            "1-8  Starlit Summit",
+            "1-9  Starlit Summit",
             "Climb above the clouds to the starry sky summit!",
             LevelData.Theme.HIGH_SKY,
             rows
