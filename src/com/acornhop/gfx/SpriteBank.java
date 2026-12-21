@@ -72,6 +72,7 @@ public final class SpriteBank {
     public final PixelSprite fireflyJar1;
     public final PixelSprite tamingCrystal;
     public final PixelSprite extraLife;
+    public final PixelSprite heartPickup;
     public final Map<ElementType, PixelSprite[]> wildHoppers = new EnumMap<>(ElementType.class);
     public final Map<ElementType, PixelSprite[]> wildFlyers = new EnumMap<>(ElementType.class);
     public final Map<ElementType, PixelSprite[]> wildWaterSpiders = new EnumMap<>(ElementType.class);
@@ -138,6 +139,7 @@ public final class SpriteBank {
         this.fireflyJar1 = buildFireflyJar(p, true);
         this.tamingCrystal = buildTamingCrystal(p);
         this.extraLife = buildExtraLife(p);
+        this.heartPickup = buildHeartPickup(p);
 
         for (ElementType elem : ElementType.values()) {
             Map<Character, Color> ep = withElementStripe(p, elem);
@@ -1535,36 +1537,61 @@ public final class SpriteBank {
     }
 
     private static PixelSprite buildExtraLife(Map<Character, Color> p) {
+        // Shimmery Silver-Orb (1-UP Extra Life!)
         String[] rows = {
-            "......kGGk......",
-            ".....kGggk......",
-            "......kkek......",
-            "..kkkk.kk.kkkk..",
-            ".kGGggk..kggGGk.",
-            "kGwwgggkkggggggk",
-            "kGwggggggggggggk",
-            "kgggggyYYygggggk",
-            "kgggggyYYygggggk",
-            ".kgggggggggggek.",
-            "..kgggggggggek..",
-            "...kgggggggek...",
-            "....kgggggek....",
-            ".....kgggek.....",
-            "......kgek......",
-            ".......kk......."
+            "................",
+            ".....kkkkkk.....",
+            "...kkMMwwMMkk...",
+            "..kMMwwwwwMMMk..",
+            ".kMMwwuMMwwMMMk.",
+            ".kMwuuMMMMMMSSk.",
+            "kMMwuMMMMMMMMSSk",
+            "kMMMMMMMMMMSSSSk",
+            "kMMMMMMMMSSSSssk",
+            "kMMMMMMSSSSssssk",
+            ".kMMMMSSSSssssk.",
+            ".kMMMSSSSsssszk.",
+            "..kMSSSSsssszk..",
+            "...kksszzzzkk...",
+            ".....kkkkkk.....",
+            "................"
+        };
+        return new PixelSprite(rows, p);
+    }
+
+    private static PixelSprite buildHeartPickup(Map<Character, Color> p) {
+        // Vivid Red Healing Heart dropped by defeated foes (+1 Heart)
+        String[] rows = {
+            "................",
+            "................",
+            "..kkkk....kkkk..",
+            ".kRRrrk..krrRRk.",
+            "kRwwrrrkkrRrrrrk",
+            "kRwrrrrrrrrrrrrk",
+            "krrrrrrrrrrrrrmk",
+            "krrrrrrrrrrrrrmk",
+            ".krrrrrrrrrrrmk.",
+            "..krrrrrrrrrmk..",
+            "...krrrrrrrmk...",
+            "....krrrrrmk....",
+            ".....krrrmk.....",
+            "......krmk......",
+            ".......kk.......",
+            "................"
         };
         return new PixelSprite(rows, p);
     }
 
     private static PixelSprite buildMiniExtraLife(Map<Character, Color> p) {
+        // Mini Shimmery Silver-Orb icon for HUD & World Map Lives counter
         String[] rows = {
-            ".kk.kk.",
-            "kGgkggk",
-            "kgYYggk",
-            "kgggggk",
-            ".kgggk.",
-            "..kgk..",
-            "...k..."
+            "..kkk..",
+            ".kMwwk.",
+            "kMwMMMk",
+            "kMMMSSk",
+            "kMSSssk",
+            ".kszzk.",
+            "..kkk.."
         };
         return new PixelSprite(rows, p);
     }

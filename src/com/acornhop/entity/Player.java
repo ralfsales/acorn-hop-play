@@ -668,6 +668,13 @@ public final class Player extends Entity {
 
     public boolean isInvulnerable() { return invulnTimer > 0; }
     public void loseOneHeart() { hearts = Math.max(0, hearts - 1); }
+    public boolean healOneHeart() {
+        if (hearts < maxHearts) {
+            hearts++;
+            return true;
+        }
+        return false;
+    }
 
     public int getHearts() { return hearts; }
     public int getMaxHearts() { return maxHearts; }

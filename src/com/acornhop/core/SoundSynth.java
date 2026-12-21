@@ -90,6 +90,10 @@ public final class SoundSynth {
         playNotes(new double[]{659.25, 783.99, 1318.51, 1046.50, 1174.66, 1567.98}, 0.065, 0.20, Wave.TRIANGLE);
     }
 
+    public void playHeal() {
+        playNotes(new double[]{523.25, 659.25, 783.99}, 0.06, 0.17, Wave.SINE);
+    }
+
     public void playMount() {
         playNotes(new double[]{440.0, 659.25}, 0.055, 0.17, Wave.TRIANGLE);
     }

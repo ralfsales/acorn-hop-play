@@ -15,6 +15,7 @@ public final class Collectible extends Entity {
         ACORN,
         FIREFLY_JAR,
         TAMING_CRYSTAL,
+        HEART_HEAL,
         EXTRA_LIFE
     }
 
@@ -69,12 +70,27 @@ public final class Collectible extends Entity {
                 g.fillOval(drawX + 8 - glowSize / 2, drawY + 7 - glowSize / 2, glowSize, glowSize);
                 g.drawImage(sprites.tamingCrystal.image(), drawX, drawY, null);
             }
+            case HEART_HEAL -> {
+                double pulse = 0.6 + 0.4 * Math.sin(animTime * 6.0);
+                int glowSize = (int) (16 + pulse * 4);
+                g.setColor(new Color(255, 95, 115, (int) (80 * pulse)));
+                g.fillOval(drawX + 8 - glowSize / 2, drawY + 8 - glowSize / 2, glowSize, glowSize);
+                g.drawImage(sprites.heartPickup.image(), drawX, drawY, null);
+            }
             case EXTRA_LIFE -> {
-                double pulse = 0.6 + 0.4 * Math.sin(animTime * 6.2);
+                double pulse = 0.55 + 0.45 * Math.sin(animTime * 7.2);
                 int glowSize = (int) (18 + pulse * 5);
-                g.setColor(new Color(90, 245, 130, (int) (95 * pulse)));
+                g.setColor(new Color(220, 240, 255, (int) (105 * pulse)));
                 g.fillOval(drawX + 8 - glowSize / 2, drawY + 8 - glowSize / 2, glowSize, glowSize);
                 g.drawImage(sprites.extraLife.image(), drawX, drawY, null);
+                // Shimmering white-silver twinkle star glancing off the orb!
+                if (((int) (animTime * 8.0) % 2) == 0) {
+                    int sx = drawX + 4 + (int) Math.round(Math.sin(animTime * 3.5) * 3.0);
+                    int sy = drawY + 4;
+                    g.setColor(new Color(255, 255, 255, 235));
+                    g.fillRect(sx - 1, sy, 3, 1);
+                    g.fillRect(sx, sy - 1, 1, 3);
+                }
             }
             case ACORN -> {
                 g.setColor(new Color(255, 229, 92, 42));

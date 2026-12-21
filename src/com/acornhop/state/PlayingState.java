@@ -616,13 +616,22 @@ public final class PlayingState implements GameState {
                             Particle.spawnSparkles(particles, rng, item.getCenterX(), item.getCenterY(), Palette.TAME_VIOLET, 12);
                         }
                     }
+                    case HEART_HEAL -> {
+                        boolean healed = player.healOneHeart();
+                        ctx.sound().playHeal();
+                        Particle.spawnSparkles(particles, rng, item.getCenterX(), item.getCenterY(), Palette.TEXT_CORAL, 12);
+                        Particle.spawnSparkles(particles, rng, item.getCenterX(), item.getCenterY(), Palette.TAME_PINK, 8);
+                        if (healed) {
+                            showBanner("+1 Heart Restored!", "Health: " + player.getHearts() + "/" + player.getMaxHearts() + " Hearts", 1.5);
+                        }
+                    }
                     case EXTRA_LIFE -> {
                         ctx.addLife();
                         ctx.sound().playExtraLife();
                         camera.triggerShake(1.4, 0.12);
-                        Particle.spawnSparkles(particles, rng, item.getCenterX(), item.getCenterY(), Palette.LEAF_EMERALD, 16);
-                        Particle.spawnSparkles(particles, rng, item.getCenterX(), item.getCenterY(), Palette.SPARKLE_GOLD, 12);
-                        showBanner("1-UP! Extra Life!", "You now have " + ctx.lives() + " Lives!", 2.2);
+                        Particle.spawnSparkles(particles, rng, item.getCenterX(), item.getCenterY(), new Color(0xE4F1F8), 16);
+                        Particle.spawnSparkles(particles, rng, item.getCenterX(), item.getCenterY(), Palette.SPARKLE_GOLD, 10);
+                        showBanner("Silver Orb! +1 Life!", "You now have " + ctx.lives() + " Lives!", 2.2);
                     }
                 }
             }
@@ -685,6 +694,7 @@ public final class PlayingState implements GameState {
                 ctx.sound().playStomp();
                 camera.triggerShake(1.4, 0.10);
                 Particle.spawnLeaves(particles, rng, beetle.getCenterX(), beetle.getCenterY(), 10);
+                maybeDropFromDefeatedFoe(beetle.getX(), beetle.getY());
             } else if (!beetle.isVineWrapped() && !player.isInvulnerable()) {
                 // Vine-wrapped foes are safely immobilized and cannot hurt you!
                 // Lose hearts first; only on the LAST heart revive in a tamed ally's place (or spend 1 Life)!
@@ -796,9 +806,29 @@ public final class PlayingState implements GameState {
                     Particle.spawnSparkles(particles, rng, foe.getCenterX(), foe.getCenterY(), Palette.TAME_PINK, 10);
                     Particle.spawnSparkles(particles, rng, foe.getCenterX(), foe.getCenterY(), Palette.TEXT_GOLD, 6);
                     Particle.spawnLeaves(particles, rng, foe.getCenterX(), foe.getCenterY(), 6);
+                    maybeDropFromDefeatedFoe(foe.getX(), foe.getY());
                     break;
                 }
             }
+        }
+    }
+
+    /**
+     * When any wild foe is defeated: 10% chance to drop a pickup!
+     * Of those drops, 20% become a Shimmery Silver-Orb (+1 Life) and 80% become a Red Heart (+1 Health).
+     */
+    private void maybeDropFromDefeatedFoe(double x, double y) {
+        if (rng.nextDouble() >= 0.10) {
+            return;
+        }
+        double dropX = Math.max(4, Math.min(tileMap.getWidthPx() - 18, x));
+        double dropY = Math.max(18, Math.min(tileMap.getHeightPx() - 28, y - 2));
+        if (rng.nextDouble() < 0.20) {
+            collectibles.add(new Collectible(dropX, dropY, Collectible.Type.EXTRA_LIFE));
+            Particle.spawnSparkles(particles, rng, dropX + 7, dropY + 7, new Color(0xE4F1F8), 10);
+        } else {
+            collectibles.add(new Collectible(dropX, dropY, Collectible.Type.HEART_HEAL));
+            Particle.spawnSparkles(particles, rng, dropX + 7, dropY + 7, Palette.TEXT_CORAL, 8);
         }
     }
 
@@ -977,6 +1007,7 @@ public final class PlayingState implements GameState {
                                         Particle.spawnSparkles(particles, rng, beetle.getCenterX(), beetle.getCenterY(), mainColor, 16);
                                         Particle.spawnSparkles(particles, rng, beetle.getCenterX(), beetle.getCenterY(), Palette.SPARKLE_GOLD, 10);
                                         Particle.spawnLeaves(particles, rng, beetle.getCenterX(), beetle.getCenterY(), 6);
+                                        maybeDropFromDefeatedFoe(beetle.getX(), beetle.getY());
                                     }
                                     case DEFEATED -> {
                                         if (proj.getKind() == Projectile.Kind.WATER_SHOT) ctx.sound().playWaterSplash();
@@ -984,6 +1015,7 @@ public final class PlayingState implements GameState {
                                         camera.triggerShake(1.4, 0.10);
                                         Particle.spawnSparkles(particles, rng, beetle.getCenterX(), beetle.getCenterY(), mainColor, 12);
                                         Particle.spawnLeaves(particles, rng, beetle.getCenterX(), beetle.getCenterY(), 5);
+                                        maybeDropFromDefeatedFoe(beetle.getX(), beetle.getY());
                                     }
                                     case DAMAGED -> {
                                         ctx.sound().playStomp();
@@ -1002,6 +1034,7 @@ public final class PlayingState implements GameState {
                                     camera.triggerShake(1.7, 0.12);
                                     Particle.spawnSparkles(particles, rng, beetle.getCenterX(), beetle.getCenterY(), Palette.LEAF_EMERALD, 16);
                                     Particle.spawnSparkles(particles, rng, beetle.getCenterX(), beetle.getCenterY(), Palette.SPARKLE_GOLD, 8);
+                                    maybeDropFromDefeatedFoe(beetle.getX(), beetle.getY());
                                 } else {
                                     ctx.sound().playVineWrap();
                                     Particle.spawnSparkles(particles, rng, beetle.getCenterX(), beetle.getCenterY(), Palette.LEAF_EMERALD, 12);
@@ -1241,10 +1274,10 @@ public final class PlayingState implements GameState {
             g.drawImage(heart.image(), 4 + i * 10, 4, null);
         }
 
-        // Lives counter (1-UP emerald heart icon + xLives)
+        // Lives counter (shimmery Silver-Orb icon + xLives)
         g.setFont(HUD_FONT);
         g.drawImage(ctx.sprites().miniExtraLife.image(), 58, 5, null);
-        Color lifeColor = ctx.lives() <= 1 ? Palette.TEXT_CORAL : Palette.LEAF_EMERALD;
+        Color lifeColor = ctx.lives() <= 1 ? Palette.TEXT_CORAL : new Color(0xE4F1F8);
         drawShadowText(g, "x" + ctx.lives(), 66, 12, lifeColor);
 
         // Light Poles remaining (MAIN GOAL!) — or "->Frog" goal during Stage 1-1 Fox Tutorial!

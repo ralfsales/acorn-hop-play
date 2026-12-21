@@ -398,9 +398,9 @@ public final class WorldMapState implements GameState {
         g.setFont(SMALL_FONT);
         drawShadow(g, "WORLD MAP", 68, 11, Palette.TEXT_MINT);
 
-        // Show current Lives right in the World Map top bar
+        // Show current Lives (shimmery Silver-Orb) right in the World Map top bar
         g.drawImage(ctx.sprites().miniExtraLife.image(), 134, 4, null);
-        drawShadow(g, "x" + ctx.lives(), 143, 11, ctx.lives() <= 1 ? Palette.TEXT_CORAL : Palette.LEAF_EMERALD);
+        drawShadow(g, "x" + ctx.lives(), 143, 11, ctx.lives() <= 1 ? Palette.TEXT_CORAL : new Color(0xE4F1F8));
 
         String heroBadge = "[A] " + ctx.heroKind().displayName();
         FontMetrics fm = g.getFontMetrics();
