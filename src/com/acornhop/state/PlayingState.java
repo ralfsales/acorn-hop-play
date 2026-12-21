@@ -45,6 +45,18 @@ public final class PlayingState implements GameState {
     private static final double HOLD_STRAIGHT_THRESHOLD = 0.22;
     private static final double MOUNT_RANGE_PX = 54.0;
 
+    private record TutorialHint(int triggerCol, String title, String subtitle) {}
+
+    private static final TutorialHint[] FOX_TUTORIAL_HINTS = {
+        new TutorialHint(5,   "Move & Jump",                  "Arrows: move · SPACE: jump (clears 2 blocks!)"),
+        new TutorialHint(19,  "Fox Fireball [F]",             "Tap F: arc · Hold F: straight · Up+F: burn bushes!"),
+        new TutorialHint(37,  "Ground Slam [SPACE -> DOWN]",  "Jump then tap DOWN mid-air to smash Bricks & Ice!"),
+        new TutorialHint(56,  "Tame Robo-Bugs [D]",           "Hit bots 3x with [D] to tame · Crystals add slots!"),
+        new TutorialHint(78,  "Ride Ally [S] — Double Jump",  "Press S on Beetle-Bot · SPACE mid-air = 2x Jump!"),
+        new TutorialHint(102, "Ride Wing-Bot [S] — Flight",   "Tame Wing-Bot & press S · UP/SPACE to fly & hover!"),
+        new TutorialHint(128, "Bramble's Cozy Cabin Ahead!",  "Walk up to meet Bramble the Frog at the Cabin!")
+    };
+
     private final GameContext ctx;
     private final List<LevelData> levels = LevelLibrary.allLevels();
     private final BackgroundRenderer bg;
@@ -93,6 +105,8 @@ public final class PlayingState implements GameState {
     private double stageClearTimer;
     private double gameOverTimer;
     private double chimneyTimer;
+    private double frogAnimTime;
+    private int nextTutorialHintIndex;
 
     public PlayingState(GameContext ctx) {
         this(ctx, 0);
@@ -114,6 +128,10 @@ public final class PlayingState implements GameState {
     private void loadLevel(int index, List<Critter> carriedAllies) {
         this.levelIndex = index;
         LevelData data = levels.get(index);
+        if (data.foxTutorialOnly()) {
+            ctx.setHeroKind(SpriteBank.HeroKind.FOX);
+        }
+        this.nextTutorialHintIndex = 0;
         this.tileMap = new TileMap(data);
         this.respawnPoint = tileMap.getSpawnPoint();
         this.lastVisitedPole = null;
@@ -357,10 +375,19 @@ public final class PlayingState implements GameState {
         }
 
         if (input.isSwitchHeroJustPressed()) {
-            ctx.toggleHeroKind();
-            clearAttackCharges();
-            ctx.sound().playAcorn();
-            Particle.spawnSparkles(particles, rng, player.getCenterX(), player.getCenterY(), Palette.SPARKLE_GOLD, 10);
+            if (tileMap.getLevelData().foxTutorialOnly()) {
+                ctx.sound().playResist();
+                showBanner(
+                    "Meet Bramble the Frog First!",
+                    "Reach the Cozy Cabin to unlock [A] Hero Switch!",
+                    2.2
+                );
+            } else {
+                ctx.toggleHeroKind();
+                clearAttackCharges();
+                ctx.sound().playAcorn();
+                Particle.spawnSparkles(particles, rng, player.getCenterX(), player.getCenterY(), Palette.SPARKLE_GOLD, 10);
+            }
         }
 
         if (input.isRespawnJustPressed()) {
@@ -374,6 +401,17 @@ public final class PlayingState implements GameState {
         bg.update(dt);
         tileMap.update(dt);
         updateParticles(dt);
+        frogAnimTime += dt;
+
+        // Progressive tutorial signposts as Pip explores Stage 1-1!
+        if (tileMap.getLevelData().foxTutorialOnly() && nextTutorialHintIndex < FOX_TUTORIAL_HINTS.length) {
+            int heroCol = (int) Math.floor(player.getCenterX() / TileMap.TILE_SIZE);
+            while (nextTutorialHintIndex < FOX_TUTORIAL_HINTS.length
+                    && heroCol >= FOX_TUTORIAL_HINTS[nextTutorialHintIndex].triggerCol()) {
+                TutorialHint hint = FOX_TUTORIAL_HINTS[nextTutorialHintIndex++];
+                showBanner(hint.title(), hint.subtitle(), 3.6);
+            }
+        }
 
         if (bannerTimer > 0) {
             bannerTimer = Math.max(0, bannerTimer - dt);
@@ -661,26 +699,51 @@ public final class PlayingState implements GameState {
             }
         }
 
-        // Goal Cozy Cabin check — requires ALL Light Poles to be turned OFF!
-        if (player.getBounds().intersects(tileMap.getGoalBounds())) {
-            int remainingLit = countLitPoles();
-            if (remainingLit == 0) {
-                stageClearTimer = 2.0;
+        // Goal Cozy Cabin check:
+        //  - Stage 1-1 (Fox Tutorial): Meet Bramble the Frog right outside the Cabin (no Water Shot yet)!
+        //  - Stages 1-2+: Requires ALL Light Poles to be turned OFF first!
+        java.awt.geom.Rectangle2D.Double goalZone = tileMap.getLevelData().foxTutorialOnly()
+            ? new java.awt.geom.Rectangle2D.Double(
+                tileMap.getGoalBounds().x - 24,
+                tileMap.getGoalBounds().y,
+                tileMap.getGoalBounds().width + 24,
+                tileMap.getGoalBounds().height
+            )
+            : tileMap.getGoalBounds();
+
+        if (player.getBounds().intersects(goalZone)) {
+            if (tileMap.getLevelData().foxTutorialOnly()) {
+                stageClearTimer = 2.6;
                 showBanner(
-                    "Cozy Cabin Reached!",
-                    levelIndex + 1 < levels.size() ? "Your squad heads to the next glade..." : "All lights out — cozy victory!",
-                    2.0
+                    "You Met Bramble the Frog!",
+                    "Bramble joins you — learn Frog powers in 1-2!",
+                    2.6
                 );
                 ctx.sound().playLevelClear();
+                double fx = tileMap.getGoalBounds().x - 12;
+                double fy = tileMap.getGoalBounds().y + 20;
+                Particle.spawnSparkles(particles, rng, fx, fy, Palette.LEAF_EMERALD, 18);
                 Particle.spawnSparkles(particles, rng, tileMap.getGoalBounds().getCenterX(), tileMap.getGoalBounds().getCenterY(), Palette.TEXT_GOLD, 22);
-            } else if (goalReminderCooldown <= 0) {
-                goalReminderCooldown = 2.4;
-                ctx.sound().playResist();
-                showBanner(
-                    remainingLit + (remainingLit == 1 ? " Light Pole Still Lit!" : " Light Poles Still Lit!"),
-                    "Douse all poles with Water [F as Frog] to finish!",
-                    2.2
-                );
+            } else {
+                int remainingLit = countLitPoles();
+                if (remainingLit == 0) {
+                    stageClearTimer = 2.0;
+                    showBanner(
+                        "Cozy Cabin Reached!",
+                        levelIndex + 1 < levels.size() ? "Your squad heads to the next glade..." : "All lights out — cozy victory!",
+                        2.0
+                    );
+                    ctx.sound().playLevelClear();
+                    Particle.spawnSparkles(particles, rng, tileMap.getGoalBounds().getCenterX(), tileMap.getGoalBounds().getCenterY(), Palette.TEXT_GOLD, 22);
+                } else if (goalReminderCooldown <= 0) {
+                    goalReminderCooldown = 2.4;
+                    ctx.sound().playResist();
+                    showBanner(
+                        remainingLit + (remainingLit == 1 ? " Light Pole Still Lit!" : " Light Poles Still Lit!"),
+                        "Douse all poles with Water [F as Frog] to finish!",
+                        2.2
+                    );
+                }
             }
         }
 
@@ -1117,6 +1180,11 @@ public final class PlayingState implements GameState {
             proj.render(g, ctx.sprites(), camX, camY);
         }
 
+        // 3.5 In Stage 1-1, Bramble the Frog waits happily outside the Cozy Cabin to greet Pip!
+        if (tileMap.getLevelData().foxTutorialOnly()) {
+            renderFrogWaitingAtCabin(g, camX, camY);
+        }
+
         player.render(g, ctx.sprites(), ctx.sprites().hero(ctx.heroKind()), camX, camY);
 
         // Subtle glowing charge glint in aimed direction (Left/Right/Up/Down) while holding
@@ -1179,12 +1247,17 @@ public final class PlayingState implements GameState {
         Color lifeColor = ctx.lives() <= 1 ? Palette.TEXT_CORAL : Palette.LEAF_EMERALD;
         drawShadowText(g, "x" + ctx.lives(), 66, 12, lifeColor);
 
-        // Light Poles remaining (MAIN GOAL!) & Acorns
-        int litCount = countLitPoles();
-        int totalPoles = lightPoles.size();
-        var poleIcon = litCount > 0 ? ctx.sprites().miniLightPoleOn : ctx.sprites().miniLightPoleOff;
-        g.drawImage(poleIcon.image(), 83, 5, null);
-        drawShadowText(g, litCount + "/" + totalPoles, 92, 12, litCount == 0 ? Palette.TEXT_MINT : Palette.TEXT_GOLD);
+        // Light Poles remaining (MAIN GOAL!) — or "->Frog" goal during Stage 1-1 Fox Tutorial!
+        if (tileMap.getLevelData().foxTutorialOnly()) {
+            g.drawImage(ctx.sprites().miniHeart.image(), 83, 6, null);
+            drawShadowText(g, "Frog", 91, 12, Palette.TEXT_MINT);
+        } else {
+            int litCount = countLitPoles();
+            int totalPoles = lightPoles.size();
+            var poleIcon = litCount > 0 ? ctx.sprites().miniLightPoleOn : ctx.sprites().miniLightPoleOff;
+            g.drawImage(poleIcon.image(), 83, 5, null);
+            drawShadowText(g, litCount + "/" + totalPoles, 92, 12, litCount == 0 ? Palette.TEXT_MINT : Palette.TEXT_GOLD);
+        }
 
         g.drawImage(ctx.sprites().miniAcorn.image(), 115, 5, null);
         drawShadowText(g, String.valueOf(totalAcorns), 124, 12, Palette.TEXT_CREAM);
@@ -1227,13 +1300,40 @@ public final class PlayingState implements GameState {
                 : "[S]Ride! [F]Water [D]Vine";
             rightColor = Palette.TEXT_MINT;
         } else if (ctx.heroKind() == SpriteBank.HeroKind.FOX) {
-            rightInfo = "[F]Fire [D]Tame [A]Hero";
+            rightInfo = tileMap.getLevelData().foxTutorialOnly()
+                ? "[F]Fire [D]Tame [S]Ride"
+                : "[F]Fire [D]Tame [A]Hero";
         } else {
             rightInfo = "[F]Water [D]Vine [A]Hero";
             rightColor = Palette.WATER_SPLASH;
         }
         FontMetrics fm = g.getFontMetrics();
         drawShadowText(g, rightInfo, w - fm.stringWidth(rightInfo) - 5, 11, rightColor);
+    }
+
+    private void renderFrogWaitingAtCabin(Graphics2D g, int camX, int camY) {
+        double frogWorldX = tileMap.getGoalBounds().x - 22;
+        double frogWorldY = tileMap.getGoalBounds().y + tileMap.getGoalBounds().height - 16;
+        boolean excited = Math.abs(player.getCenterX() - frogWorldX) < 88 || stageClearTimer > 0;
+        int hop = excited
+            ? (int) Math.abs(Math.sin(frogAnimTime * 9.0) * 6.0)
+            : (int) Math.abs(Math.sin(frogAnimTime * 3.0) * 2.0);
+
+        var frogSprite = hop > 2
+            ? ctx.sprites().frog.jump()
+            : (((int) (frogAnimTime * 3.0) % 2 == 0) ? ctx.sprites().frog.idle0() : ctx.sprites().frog.idle1());
+
+        int fx = (int) Math.round(frogWorldX) - camX;
+        int fy = (int) Math.round(frogWorldY) - camY - hop;
+
+        // Warm welcoming emerald-gold aura around Bramble
+        g.setColor(new Color(140, 242, 121, excited ? 90 : 50));
+        g.fillOval(fx - 3, fy - 2, 22, 20);
+        g.drawImage(frogSprite.image(true), fx, fy, null);
+
+        // Cute floating heart / wave indicator above Bramble
+        int iconBob = (int) Math.round(Math.sin(frogAnimTime * 5.0) * 1.8);
+        g.drawImage(ctx.sprites().miniHeart.image(), fx + 6, fy - 7 + iconBob, null);
     }
 
     private void renderBanner(Graphics2D g, int w, int h) {

@@ -28,8 +28,13 @@ public record LevelData(
     String name,
     String subtitle,
     Theme theme,
-    String[] rows
+    String[] rows,
+    boolean foxTutorialOnly
 ) {
+    public LevelData(String name, String subtitle, Theme theme, String[] rows) {
+        this(name, subtitle, theme, rows, false);
+    }
+
     public enum Theme {
         SUNLIT,
         TWILIGHT,

@@ -429,10 +429,12 @@ public final class WorldMapState implements GameState {
         drawShadow(g, level.name(), cardX + 8, cardY + 11, Palette.TEXT_GOLD);
 
         g.setFont(SMALL_FONT);
-        String rightMeta = poleCounts[selectedIndex] + " Poles" + (cleared ? "  CLEARED!" : "");
+        String goalLabel = level.foxTutorialOnly() ? "Fox Quest" : (poleCounts[selectedIndex] + " Poles");
+        String rightMeta = goalLabel + (cleared ? "  CLEARED!" : "");
         FontMetrics fm = g.getFontMetrics();
         int metaX = cardX + cardW - fm.stringWidth(rightMeta) - 8;
-        g.drawImage(ctx.sprites().miniLightPoleOn.image(), metaX - 10, cardY + 4, null);
+        var badgeIcon = level.foxTutorialOnly() ? ctx.sprites().miniHeart : ctx.sprites().miniLightPoleOn;
+        g.drawImage(badgeIcon.image(), metaX - 10, cardY + 5, null);
         drawShadow(g, rightMeta, metaX, cardY + 11, cleared ? Palette.LEAF_EMERALD : Palette.TEXT_CREAM);
 
         // Middle line: concise stage subtitle
