@@ -14,7 +14,8 @@ public final class Collectible extends Entity {
     public enum Type {
         ACORN,
         FIREFLY_JAR,
-        TAMING_CRYSTAL
+        TAMING_CRYSTAL,
+        EXTRA_LIFE
     }
 
     private final Type type;
@@ -67,6 +68,13 @@ public final class Collectible extends Entity {
                 g.setColor(new Color(195, 118, 255, (int) (85 * pulse)));
                 g.fillOval(drawX + 8 - glowSize / 2, drawY + 7 - glowSize / 2, glowSize, glowSize);
                 g.drawImage(sprites.tamingCrystal.image(), drawX, drawY, null);
+            }
+            case EXTRA_LIFE -> {
+                double pulse = 0.6 + 0.4 * Math.sin(animTime * 6.2);
+                int glowSize = (int) (18 + pulse * 5);
+                g.setColor(new Color(90, 245, 130, (int) (95 * pulse)));
+                g.fillOval(drawX + 8 - glowSize / 2, drawY + 8 - glowSize / 2, glowSize, glowSize);
+                g.drawImage(sprites.extraLife.image(), drawX, drawY, null);
             }
             case ACORN -> {
                 g.setColor(new Color(255, 229, 92, 42));

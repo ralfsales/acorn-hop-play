@@ -55,6 +55,7 @@ public final class PlayingState implements GameState {
     private TileMap tileMap;
     private Player player;
     private Point2D.Double respawnPoint;
+    private LightPole lastVisitedPole;
 
     private List<Collectible> collectibles = new ArrayList<>();
     private List<Critter> critters = new ArrayList<>();
@@ -90,6 +91,7 @@ public final class PlayingState implements GameState {
     private String bannerSubtitle = "";
 
     private double stageClearTimer;
+    private double gameOverTimer;
     private double chimneyTimer;
 
     public PlayingState(GameContext ctx) {
@@ -114,6 +116,7 @@ public final class PlayingState implements GameState {
         LevelData data = levels.get(index);
         this.tileMap = new TileMap(data);
         this.respawnPoint = tileMap.getSpawnPoint();
+        this.lastVisitedPole = null;
         this.player = new Player(respawnPoint.x, respawnPoint.y);
         this.collectibles = tileMap.createCollectibles();
         this.critters = tileMap.createCritters();
@@ -122,6 +125,7 @@ public final class PlayingState implements GameState {
         for (LightPole pole : lightPoles) {
             pole.initHiddenState(tileMap);
         }
+        spawnRandomExtraLife();
         this.projectiles.clear();
         this.particles.clear();
         clearAttackCharges();
@@ -141,6 +145,7 @@ public final class PlayingState implements GameState {
         this.totalPossibleFireflies += jarsInStage;
 
         this.stageClearTimer = 0;
+        this.gameOverTimer = 0;
         this.paused = false;
         showBanner(data.name(), data.subtitle(), 3.2);
 
@@ -161,11 +166,70 @@ public final class PlayingState implements GameState {
         return count;
     }
 
+    /**
+     * Randomly places one Extra-Life (1-UP) collectible on a safe, reachable tile each time a level loads!
+     */
+    private void spawnRandomExtraLife() {
+        List<int[]> candidates = new ArrayList<>();
+        int cols = tileMap.getCols();
+        int rows = tileMap.getRows();
+        for (int r = 1; r < rows - 1; r++) {
+            for (int c = 1; c < cols - 1; c++) {
+                if (tileMap.getTile(c, r) != com.acornhop.world.TileType.AIR) {
+                    continue;
+                }
+                com.acornhop.world.TileType below = tileMap.getTile(c, r + 1);
+                boolean safeFloor = below == com.acornhop.world.TileType.GRASS
+                    || below == com.acornhop.world.TileType.MOSSY_LOG
+                    || below == com.acornhop.world.TileType.STONE
+                    || below == com.acornhop.world.TileType.OBSIDIAN;
+                if (!safeFloor) {
+                    continue;
+                }
+                double wx = c * TileMap.TILE_SIZE + 1;
+                double wy = r * TileMap.TILE_SIZE + 1;
+                // Keep away from the immediate starting spot so exploring is rewarded
+                if (Math.hypot(wx - respawnPoint.x, wy - respawnPoint.y) < TileMap.TILE_SIZE * 6.0) {
+                    continue;
+                }
+                java.awt.geom.Rectangle2D.Double spot = new java.awt.geom.Rectangle2D.Double(wx, wy, 14, 14);
+                if (spot.intersects(tileMap.getGoalBounds())) {
+                    continue;
+                }
+                boolean crowded = false;
+                for (LightPole pole : lightPoles) {
+                    if (spot.intersects(pole.getBounds())) {
+                        crowded = true;
+                        break;
+                    }
+                }
+                if (!crowded) {
+                    for (Collectible existing : collectibles) {
+                        if (Math.hypot(existing.getX() - wx, existing.getY() - wy) < 14.0) {
+                            crowded = true;
+                            break;
+                        }
+                    }
+                }
+                if (!crowded) {
+                    candidates.add(new int[]{c, r});
+                }
+            }
+        }
+        if (!candidates.isEmpty()) {
+            int[] pick = candidates.get(rng.nextInt(candidates.size()));
+            double wx = pick[0] * TileMap.TILE_SIZE + 1;
+            double wy = pick[1] * TileMap.TILE_SIZE + 1;
+            collectibles.add(new Collectible(wx, wy, Collectible.Type.EXTRA_LIFE));
+        }
+    }
+
     private void saveRespawnAtPole(LightPole pole) {
         int col = (int) Math.floor(pole.getCenterX() / TileMap.TILE_SIZE);
         int belowRow = (int) Math.floor((pole.getY() + pole.getHeight() + 2) / TileMap.TILE_SIZE);
-        if (tileMap.isSupportAt(col, belowRow, false) && !tileMap.isHazardAt(col, belowRow)) {
+        if (tileMap.isSupportAt(col, belowRow) && !tileMap.isHazardAt(col, belowRow)) {
             pole.markCheckpointSaved();
+            lastVisitedPole = pole;
             respawnPoint = new Point2D.Double(pole.getX() + 3, pole.getY() + 2);
         }
     }
@@ -205,8 +269,35 @@ public final class PlayingState implements GameState {
     }
 
     /**
-     * If the hero (Pip the Fox OR Bramble the Frog) would die / take a fatal hit, water dunk, or pit fall:
-     * revives them right in the place of one current tamed ally without consuming hearts!
+     * Triggered ONLY when the hero loses their last heart (0 / 5 hearts):
+     *   1. If at least one tamed ally is active -> sacrifice 1 ally and revive right in its place with full 5 hearts!
+     *   2. If no tamed allies -> consume 1 Life and revive at the last visited Light Pole with full 5 hearts!
+     *   3. If out of Lives -> show brief Game Over banner and return to the World Map with fresh lives.
+     */
+    private void handleHeroLastHeartDefeat() {
+        if (tryReviveViaAlly()) {
+            player.resetHearts();
+            return;
+        }
+        ctx.loseLife();
+        if (ctx.lives() > 0) {
+            player.resetHearts();
+            respawnAtCheckpoint(false);
+            String sub = ctx.lives() == 1 ? "1 Life left — watch your hearts!" : ctx.lives() + " Lives left!";
+            showBanner(
+                lastVisitedPole != null ? "Revived at Last Light Pole!" : "Revived at Stage Start!",
+                sub,
+                2.0
+            );
+        } else {
+            gameOverTimer = 2.0;
+            ctx.sound().playHurt();
+            showBanner("Out of Lives!", "Returning to the World Map...", 2.0);
+        }
+    }
+
+    /**
+     * Revives the hero right in the place of one current tamed ally when down to the last heart!
      */
     private boolean tryReviveViaAlly() {
         List<Critter> allies = getActiveAllies();
@@ -295,6 +386,16 @@ public final class PlayingState implements GameState {
             double sx = tileMap.getGoalBounds().x + 24;
             double sy = tileMap.getGoalBounds().y + 1;
             particles.add(new Particle(sx, sy, 4 + rng.nextDouble() * 5, -14 - rng.nextDouble() * 8, -4, 0.9, 2, Palette.CLOUD_LIGHT));
+        }
+
+        // Out of lives countdown before returning to World Map
+        if (gameOverTimer > 0) {
+            gameOverTimer -= dt;
+            if (gameOverTimer <= 0) {
+                ctx.resetLives();
+                ctx.states().setState(new WorldMapState(ctx));
+            }
+            return;
         }
 
         // Stage clear celebration countdown before advancing
@@ -413,41 +514,36 @@ public final class PlayingState implements GameState {
         handleHeroSpecialAttacks(dt, input);
         updateProjectiles(dt);
 
-        // Water dunk (on foot), Fire/Magma hazard, or Pit fall: revive at ally first, then consume heart!
+        // Water dunk (on foot), Fire/Magma hazard, or Pit fall:
+        // Consume 5 hearts first; only on the LAST heart revive in a tamed ally's place (or spend 1 Life at last Light Pole)!
         if (events.fellInWater() || events.touchedHazard() || player.getY() > tileMap.getHeightPx() + 24) {
             if (events.fellInWater()) {
                 ctx.sound().playWaterSplash();
                 Particle.spawnSparkles(particles, rng, player.getCenterX(), player.getY() + 6, Palette.WATER_SPLASH, 12);
                 Particle.spawnSparkles(particles, rng, player.getCenterX(), player.getY() + 6, Palette.WATER_MINT, 8);
             } else if (events.touchedHazard()) {
-                if (player.isInvulnerable()) {
-                    // Brief invulnerability protects from repeated ticks in fire/magma
-                } else {
+                if (!player.isInvulnerable()) {
                     Particle.spawnSparkles(particles, rng, player.getCenterX(), player.getCenterY(), Palette.FIRE_ORANGE, 10);
-                    if (!tryReviveViaAlly()) {
-                        if (player.takeCozyBump(player.getCenterX() + (player.isFacingLeft() ? -12 : 12))) {
-                            ctx.sound().playHurt();
-                            camera.triggerShake(2.2, 0.15);
-                            if (player.getHearts() <= 0) {
-                                player.resetHearts();
-                                respawnAtCheckpoint(false);
-                            }
+                    if (player.takeCozyBump(player.getCenterX() + (player.isFacingLeft() ? -12 : 12))) {
+                        ctx.sound().playHurt();
+                        camera.triggerShake(2.2, 0.15);
+                        if (player.getHearts() <= 0) {
+                            handleHeroLastHeartDefeat();
                         }
                     }
                 }
             }
             if (events.fellInWater() || player.getY() > tileMap.getHeightPx() + 24) {
-                if (!tryReviveViaAlly()) {
-                    player.loseOneHeart();
-                    if (player.getHearts() <= 0) {
-                        player.resetHearts();
-                    }
+                player.loseOneHeart();
+                if (player.getHearts() <= 0) {
+                    handleHeroLastHeartDefeat();
+                } else {
                     respawnAtCheckpoint(!events.fellInWater());
                 }
             }
         }
 
-        // Collectibles (Golden Acorns, Firefly Jars, and Taming Crystals)
+        // Collectibles (Golden Acorns, Firefly Jars, Taming Crystals, and random Extra-Life 1-UPs!)
         for (Collectible item : collectibles) {
             item.update(dt);
             if (item.isActive() && player.intersects(item)) {
@@ -482,6 +578,14 @@ public final class PlayingState implements GameState {
                             Particle.spawnSparkles(particles, rng, item.getCenterX(), item.getCenterY(), Palette.TAME_VIOLET, 12);
                         }
                     }
+                    case EXTRA_LIFE -> {
+                        ctx.addLife();
+                        ctx.sound().playExtraLife();
+                        camera.triggerShake(1.4, 0.12);
+                        Particle.spawnSparkles(particles, rng, item.getCenterX(), item.getCenterY(), Palette.LEAF_EMERALD, 16);
+                        Particle.spawnSparkles(particles, rng, item.getCenterX(), item.getCenterY(), Palette.SPARKLE_GOLD, 12);
+                        showBanner("1-UP! Extra Life!", "You now have " + ctx.lives() + " Lives!", 2.2);
+                    }
                 }
             }
         }
@@ -505,7 +609,7 @@ public final class PlayingState implements GameState {
                 double sy = hidden ? (pole.getY() - 8) : (pole.getY() + 4);
                 Particle.spawnSparkles(particles, rng, pole.getCenterX(), sy, Palette.FIREFLY_CORE, 8);
             }
-            if (!hidden && !pole.isCheckpointSaved() && player.intersects(pole)) {
+            if (!hidden && pole != lastVisitedPole && player.intersects(pole)) {
                 saveRespawnAtPole(pole);
             }
         }
@@ -545,15 +649,13 @@ public final class PlayingState implements GameState {
                 Particle.spawnLeaves(particles, rng, beetle.getCenterX(), beetle.getCenterY(), 10);
             } else if (!beetle.isVineWrapped() && !player.isInvulnerable()) {
                 // Vine-wrapped foes are safely immobilized and cannot hurt you!
-                if (!tryReviveViaAlly()) {
-                    if (player.takeCozyBump(beetle.getCenterX())) {
-                        ctx.sound().playHurt();
-                        camera.triggerShake(2.4, 0.16);
-                        Particle.spawnLeaves(particles, rng, player.getCenterX(), player.getCenterY(), 8);
-                        if (player.getHearts() <= 0) {
-                            player.resetHearts();
-                            respawnAtCheckpoint(false);
-                        }
+                // Lose hearts first; only on the LAST heart revive in a tamed ally's place (or spend 1 Life)!
+                if (player.takeCozyBump(beetle.getCenterX())) {
+                    ctx.sound().playHurt();
+                    camera.triggerShake(2.4, 0.16);
+                    Particle.spawnLeaves(particles, rng, player.getCenterX(), player.getCenterY(), 8);
+                    if (player.getHearts() <= 0) {
+                        handleHeroLastHeartDefeat();
                     }
                 }
             }
@@ -1065,29 +1167,34 @@ public final class PlayingState implements GameState {
         g.setColor(new Color(255, 224, 130, 120));
         g.drawLine(0, 17, w, 17);
 
-        // Hearts (top-left)
+        // 5 Hearts (top-left, crisp 10px spacing)
         for (int i = 0; i < player.getMaxHearts(); i++) {
             var heart = i < player.getHearts() ? ctx.sprites().heartFull : ctx.sprites().heartEmpty;
-            g.drawImage(heart.image(), 4 + i * 11, 4, null);
+            g.drawImage(heart.image(), 4 + i * 10, 4, null);
         }
 
-        // Light Poles remaining (MAIN GOAL!) & Acorns
+        // Lives counter (1-UP emerald heart icon + xLives)
         g.setFont(HUD_FONT);
+        g.drawImage(ctx.sprites().miniExtraLife.image(), 58, 5, null);
+        Color lifeColor = ctx.lives() <= 1 ? Palette.TEXT_CORAL : Palette.LEAF_EMERALD;
+        drawShadowText(g, "x" + ctx.lives(), 66, 12, lifeColor);
+
+        // Light Poles remaining (MAIN GOAL!) & Acorns
         int litCount = countLitPoles();
         int totalPoles = lightPoles.size();
         var poleIcon = litCount > 0 ? ctx.sprites().miniLightPoleOn : ctx.sprites().miniLightPoleOff;
-        g.drawImage(poleIcon.image(), 40, 5, null);
-        drawShadowText(g, litCount + "/" + totalPoles, 49, 12, litCount == 0 ? Palette.TEXT_MINT : Palette.TEXT_GOLD);
+        g.drawImage(poleIcon.image(), 83, 5, null);
+        drawShadowText(g, litCount + "/" + totalPoles, 92, 12, litCount == 0 ? Palette.TEXT_MINT : Palette.TEXT_GOLD);
 
-        g.drawImage(ctx.sprites().miniAcorn.image(), 75, 5, null);
-        drawShadowText(g, String.valueOf(totalAcorns), 84, 12, Palette.TEXT_CREAM);
+        g.drawImage(ctx.sprites().miniAcorn.image(), 115, 5, null);
+        drawShadowText(g, String.valueOf(totalAcorns), 124, 12, Palette.TEXT_CREAM);
 
         // Ally Taming Slots (1..3 unlocked via crystals) + Crystal counter
         TamingStats taming = TamingStats.forCrystals(tamingCrystals);
         int activeAllies = getActiveAllies().size();
-        int slotStartX = 102;
+        int slotStartX = 140;
         for (int i = 0; i < TamingStats.MAX_SLOTS_CAP; i++) {
-            int sx = slotStartX + i * 8;
+            int sx = slotStartX + i * 7;
             if (i < activeAllies) {
                 g.setColor(Palette.OUTLINE);
                 g.fillRect(sx - 1, 5, 7, 7);
@@ -1103,8 +1210,8 @@ public final class PlayingState implements GameState {
             }
         }
 
-        g.drawImage(ctx.sprites().miniCrystal.image(), 130, 5, null);
-        drawShadowText(g, String.valueOf(tamingCrystals), 139, 12, Palette.TEXT_VIOLET);
+        g.drawImage(ctx.sprites().miniCrystal.image(), 164, 5, null);
+        drawShadowText(g, String.valueOf(tamingCrystals), 173, 12, Palette.TEXT_VIOLET);
 
         // Mount ability / Fox power / ride prompt (right)
         g.setFont(SMALL_FONT);
