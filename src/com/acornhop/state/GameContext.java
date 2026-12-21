@@ -15,11 +15,15 @@ public final class GameContext {
     public static final int LOGICAL_WIDTH = 320;
     public static final int LOGICAL_HEIGHT = 192;
 
+    public static final int STARTING_LIVES = 3;
+    public static final int MAX_LIVES = 9;
+
     private final SpriteBank sprites;
     private final SoundSynth sound;
     private final StateMachine stateMachine;
     private SpriteBank.HeroKind heroKind = SpriteBank.HeroKind.FOX;
     private int selectedLevelIndex;
+    private int lives = STARTING_LIVES;
     private final Set<Integer> clearedLevels = new HashSet<>();
 
     public GameContext(SpriteBank sprites, SoundSynth sound, StateMachine stateMachine) {
@@ -38,6 +42,11 @@ public final class GameContext {
 
     public int selectedLevelIndex() { return selectedLevelIndex; }
     public void setSelectedLevelIndex(int index) { this.selectedLevelIndex = Math.max(0, index); }
+
+    public int lives() { return lives; }
+    public void addLife() { lives = Math.min(MAX_LIVES, lives + 1); }
+    public void loseLife() { lives = Math.max(0, lives - 1); }
+    public void resetLives() { lives = STARTING_LIVES; }
 
     public void markLevelCleared(int index) { clearedLevels.add(index); }
     public boolean isLevelCleared(int index) { return clearedLevels.contains(index); }

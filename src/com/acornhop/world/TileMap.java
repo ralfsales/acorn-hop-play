@@ -409,6 +409,8 @@ public final class TileMap {
     }
 
     public LevelData getLevelData() { return levelData; }
+    public int getCols() { return cols; }
+    public int getRows() { return rows; }
     public int getWidthPx() { return cols * TILE_SIZE; }
     public int getHeightPx() { return rows * TILE_SIZE; }
     public Point2D.Double getSpawnPoint() { return new Point2D.Double(spawnPoint.x, spawnPoint.y); }

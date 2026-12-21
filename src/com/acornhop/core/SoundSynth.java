@@ -86,6 +86,10 @@ public final class SoundSynth {
         playNotes(new double[]{440.0, 587.33, 880.0, 1174.66, 1318.51}, 0.07, 0.21, Wave.SINE);
     }
 
+    public void playExtraLife() {
+        playNotes(new double[]{659.25, 783.99, 1318.51, 1046.50, 1174.66, 1567.98}, 0.065, 0.20, Wave.TRIANGLE);
+    }
+
     public void playMount() {
         playNotes(new double[]{440.0, 659.25}, 0.055, 0.17, Wave.TRIANGLE);
     }

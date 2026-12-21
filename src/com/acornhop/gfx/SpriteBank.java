@@ -71,6 +71,7 @@ public final class SpriteBank {
     public final PixelSprite fireflyJar0;
     public final PixelSprite fireflyJar1;
     public final PixelSprite tamingCrystal;
+    public final PixelSprite extraLife;
     public final Map<ElementType, PixelSprite[]> wildHoppers = new EnumMap<>(ElementType.class);
     public final Map<ElementType, PixelSprite[]> wildFlyers = new EnumMap<>(ElementType.class);
     public final Map<ElementType, PixelSprite[]> wildWaterSpiders = new EnumMap<>(ElementType.class);
@@ -102,6 +103,7 @@ public final class SpriteBank {
     public final PixelSprite miniFirefly;
     public final PixelSprite miniCrystal;
     public final PixelSprite miniHeart;
+    public final PixelSprite miniExtraLife;
     public final PixelSprite miniLightPoleOn;
     public final PixelSprite miniLightPoleOff;
 
@@ -135,6 +137,7 @@ public final class SpriteBank {
         this.fireflyJar0 = buildFireflyJar(p, false);
         this.fireflyJar1 = buildFireflyJar(p, true);
         this.tamingCrystal = buildTamingCrystal(p);
+        this.extraLife = buildExtraLife(p);
 
         for (ElementType elem : ElementType.values()) {
             Map<Character, Color> ep = withElementStripe(p, elem);
@@ -168,6 +171,7 @@ public final class SpriteBank {
         this.miniFirefly = buildMiniFirefly(p);
         this.miniCrystal = buildMiniCrystal(p);
         this.miniHeart = buildMiniHeart(p);
+        this.miniExtraLife = buildMiniExtraLife(p);
         this.miniLightPoleOn = buildMiniLightPole(p, true);
         this.miniLightPoleOff = buildMiniLightPole(p, false);
     }
@@ -1526,6 +1530,41 @@ public final class SpriteBank {
             "...kkkkuwwukkkkkkkkkkuwwukkkk...",
             ".......kuuk..........kuuk.......",
             "........kk............kk........"
+        };
+        return new PixelSprite(rows, p);
+    }
+
+    private static PixelSprite buildExtraLife(Map<Character, Color> p) {
+        String[] rows = {
+            "......kGGk......",
+            ".....kGggk......",
+            "......kkek......",
+            "..kkkk.kk.kkkk..",
+            ".kGGggk..kggGGk.",
+            "kGwwgggkkggggggk",
+            "kGwggggggggggggk",
+            "kgggggyYYygggggk",
+            "kgggggyYYygggggk",
+            ".kgggggggggggek.",
+            "..kgggggggggek..",
+            "...kgggggggek...",
+            "....kgggggek....",
+            ".....kgggek.....",
+            "......kgek......",
+            ".......kk......."
+        };
+        return new PixelSprite(rows, p);
+    }
+
+    private static PixelSprite buildMiniExtraLife(Map<Character, Color> p) {
+        String[] rows = {
+            ".kk.kk.",
+            "kGgkggk",
+            "kgYYggk",
+            "kgggggk",
+            ".kgggk.",
+            "..kgk..",
+            "...k..."
         };
         return new PixelSprite(rows, p);
     }

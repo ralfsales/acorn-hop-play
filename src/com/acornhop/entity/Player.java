@@ -83,8 +83,8 @@ public final class Player extends Entity {
     private double squashX = 1.0;
     private double squashY = 1.0;
 
-    private int hearts = 3;
-    private final int maxHearts = 3;
+    private int hearts = 5;
+    private final int maxHearts = 5;
 
     public Player(double x, double y) {
         super(x, y, 10, 13);
