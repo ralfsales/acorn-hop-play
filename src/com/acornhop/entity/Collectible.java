@@ -24,7 +24,11 @@ public final class Collectible extends Entity {
     private double animTime;
 
     public Collectible(double x, double y, Type type) {
-        super(x, y, type == Type.ACORN ? 12 : 14, type == Type.ACORN ? 12 : 14);
+        super(
+            x, y,
+            type == Type.EXTRA_LIFE ? 8 : (type == Type.ACORN ? 12 : 14),
+            type == Type.EXTRA_LIFE ? 8 : (type == Type.ACORN ? 12 : 14)
+        );
         this.type = type;
         this.baseY = y;
         this.animTime = (x * 0.05);
@@ -78,15 +82,17 @@ public final class Collectible extends Entity {
                 g.drawImage(sprites.heartPickup.image(), drawX, drawY, null);
             }
             case EXTRA_LIFE -> {
+                int ox = (int) Math.round(x) - camX;
+                int oy = (int) Math.round(y) - camY;
                 double pulse = 0.55 + 0.45 * Math.sin(animTime * 7.2);
-                int glowSize = (int) (18 + pulse * 5);
+                int glowSize = (int) (10 + pulse * 3);
                 g.setColor(new Color(220, 240, 255, (int) (105 * pulse)));
-                g.fillOval(drawX + 8 - glowSize / 2, drawY + 8 - glowSize / 2, glowSize, glowSize);
-                g.drawImage(sprites.extraLife.image(), drawX, drawY, null);
-                // Shimmering white-silver twinkle star glancing off the orb!
+                g.fillOval(ox + 4 - glowSize / 2, oy + 4 - glowSize / 2, glowSize, glowSize);
+                g.drawImage(sprites.extraLife.image(), ox, oy, null);
+                // Delicate shimmering white-silver twinkle glint!
                 if (((int) (animTime * 8.0) % 2) == 0) {
-                    int sx = drawX + 4 + (int) Math.round(Math.sin(animTime * 3.5) * 3.0);
-                    int sy = drawY + 4;
+                    int sx = ox + 2 + (int) Math.round(Math.sin(animTime * 3.5) * 2.0);
+                    int sy = oy + 2;
                     g.setColor(new Color(255, 255, 255, 235));
                     g.fillRect(sx - 1, sy, 3, 1);
                     g.fillRect(sx, sy - 1, 1, 3);

@@ -143,7 +143,6 @@ public final class PlayingState implements GameState {
         for (LightPole pole : lightPoles) {
             pole.initHiddenState(tileMap);
         }
-        spawnRandomExtraLife();
         this.projectiles.clear();
         this.particles.clear();
         clearAttackCharges();
@@ -182,64 +181,6 @@ public final class PlayingState implements GameState {
             if (pole.isLit()) count++;
         }
         return count;
-    }
-
-    /**
-     * Randomly places one Extra-Life (1-UP) collectible on a safe, reachable tile each time a level loads!
-     */
-    private void spawnRandomExtraLife() {
-        List<int[]> candidates = new ArrayList<>();
-        int cols = tileMap.getCols();
-        int rows = tileMap.getRows();
-        for (int r = 1; r < rows - 1; r++) {
-            for (int c = 1; c < cols - 1; c++) {
-                if (tileMap.getTile(c, r) != com.acornhop.world.TileType.AIR) {
-                    continue;
-                }
-                com.acornhop.world.TileType below = tileMap.getTile(c, r + 1);
-                boolean safeFloor = below == com.acornhop.world.TileType.GRASS
-                    || below == com.acornhop.world.TileType.MOSSY_LOG
-                    || below == com.acornhop.world.TileType.STONE
-                    || below == com.acornhop.world.TileType.OBSIDIAN;
-                if (!safeFloor) {
-                    continue;
-                }
-                double wx = c * TileMap.TILE_SIZE + 1;
-                double wy = r * TileMap.TILE_SIZE + 1;
-                // Keep away from the immediate starting spot so exploring is rewarded
-                if (Math.hypot(wx - respawnPoint.x, wy - respawnPoint.y) < TileMap.TILE_SIZE * 6.0) {
-                    continue;
-                }
-                java.awt.geom.Rectangle2D.Double spot = new java.awt.geom.Rectangle2D.Double(wx, wy, 14, 14);
-                if (spot.intersects(tileMap.getGoalBounds())) {
-                    continue;
-                }
-                boolean crowded = false;
-                for (LightPole pole : lightPoles) {
-                    if (spot.intersects(pole.getBounds())) {
-                        crowded = true;
-                        break;
-                    }
-                }
-                if (!crowded) {
-                    for (Collectible existing : collectibles) {
-                        if (Math.hypot(existing.getX() - wx, existing.getY() - wy) < 14.0) {
-                            crowded = true;
-                            break;
-                        }
-                    }
-                }
-                if (!crowded) {
-                    candidates.add(new int[]{c, r});
-                }
-            }
-        }
-        if (!candidates.isEmpty()) {
-            int[] pick = candidates.get(rng.nextInt(candidates.size()));
-            double wx = pick[0] * TileMap.TILE_SIZE + 1;
-            double wy = pick[1] * TileMap.TILE_SIZE + 1;
-            collectibles.add(new Collectible(wx, wy, Collectible.Type.EXTRA_LIFE));
-        }
     }
 
     private void saveRespawnAtPole(LightPole pole) {
@@ -814,21 +755,24 @@ public final class PlayingState implements GameState {
     }
 
     /**
-     * When any wild foe is defeated: 10% chance to drop a pickup!
-     * Of those drops, 20% become a Shimmery Silver-Orb (+1 Life) and 80% become a Red Heart (+1 Health).
+     * When any wild foe is defeated:
+     *   - 2% chance to drop a half-size Shimmery Silver-Orb (+1 Life)
+     *   - 8% chance to drop a Red Healing Heart (+1 Health)
+     *   (10% total drop chance; Silver-Orbs ONLY appear as rare foe drops!)
      */
     private void maybeDropFromDefeatedFoe(double x, double y) {
-        if (rng.nextDouble() >= 0.10) {
+        double roll = rng.nextDouble();
+        if (roll >= 0.10) {
             return;
         }
         double dropX = Math.max(4, Math.min(tileMap.getWidthPx() - 18, x));
-        double dropY = Math.max(18, Math.min(tileMap.getHeightPx() - 28, y - 2));
-        if (rng.nextDouble() < 0.20) {
-            collectibles.add(new Collectible(dropX, dropY, Collectible.Type.EXTRA_LIFE));
-            Particle.spawnSparkles(particles, rng, dropX + 7, dropY + 7, new Color(0xE4F1F8), 10);
+        double dropY = Math.max(18, Math.min(tileMap.getHeightPx() - 28, y));
+        if (roll < 0.02) {
+            collectibles.add(new Collectible(dropX + 3, dropY + 2, Collectible.Type.EXTRA_LIFE));
+            Particle.spawnSparkles(particles, rng, dropX + 7, dropY + 6, new Color(0xE4F1F8), 10);
         } else {
-            collectibles.add(new Collectible(dropX, dropY, Collectible.Type.HEART_HEAL));
-            Particle.spawnSparkles(particles, rng, dropX + 7, dropY + 7, Palette.TEXT_CORAL, 8);
+            collectibles.add(new Collectible(dropX, dropY - 2, Collectible.Type.HEART_HEAL));
+            Particle.spawnSparkles(particles, rng, dropX + 7, dropY + 5, Palette.TEXT_CORAL, 8);
         }
     }
 

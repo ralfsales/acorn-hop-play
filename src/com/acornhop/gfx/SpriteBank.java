@@ -1537,24 +1537,16 @@ public final class SpriteBank {
     }
 
     private static PixelSprite buildExtraLife(Map<Character, Color> p) {
-        // Shimmery Silver-Orb (1-UP Extra Life!)
+        // Half-size 8x8 Shimmery Silver-Orb (1-UP Extra Life, 2% foe drop!)
         String[] rows = {
-            "................",
-            ".....kkkkkk.....",
-            "...kkMMwwMMkk...",
-            "..kMMwwwwwMMMk..",
-            ".kMMwwuMMwwMMMk.",
-            ".kMwuuMMMMMMSSk.",
-            "kMMwuMMMMMMMMSSk",
-            "kMMMMMMMMMMSSSSk",
-            "kMMMMMMMMSSSSssk",
-            "kMMMMMMSSSSssssk",
-            ".kMMMMSSSSssssk.",
-            ".kMMMSSSSsssszk.",
-            "..kMSSSSsssszk..",
-            "...kksszzzzkk...",
-            ".....kkkkkk.....",
-            "................"
+            "..kkkk..",
+            ".kMwwMk.",
+            "kMwuuMMk",
+            "kMMMMSSk",
+            "kMMMSSsk",
+            "kMSSsszk",
+            ".ksszzk.",
+            "..kkkk.."
         };
         return new PixelSprite(rows, p);
     }
