@@ -441,7 +441,7 @@ public final class WorldMapState implements GameState {
         drawShadow(g, level.subtitle(), cardX + 8, cardY + 20, Palette.TEXT_CREAM);
 
         // Bottom line: crisp interactive controls hint
-        String prompt = "Arrows/1-9: Pick Stage   SPACE/ENTER: Play   W: Sound";
+        String prompt = "Arrows/1-9: Pick Stage   SPACE/ENTER: Play   M: Sound";
         drawCenteredShadow(g, prompt, w / 2, cardY + 28, Palette.TEXT_MINT);
     }
 

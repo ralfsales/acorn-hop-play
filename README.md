@@ -32,8 +32,9 @@ java -cp out com.acornhop.Main
 | `D` | **Fox:** Taming Orb · **Frog:** Grass Vine Shot (*Up/Down = aim up/down!*) |
 | `A` | Switch hero anytime (**Pip the Fox** ↔ **Bramble the Frog**) |
 | `S` | **Ride / Dismount** a nearby tamed ally for its mount ability |
+| `W` | **Switch / Cycle Active Ally** (swap mounts mid-ride or pick lead ally!) |
 | `Q` (or `Esc`) | Pause / Resume |
-| `W` | Mute / unmute procedural chiptune SFX |
+| `M` | Mute / unmute procedural chiptune SFX |
 | `E` | Return to World Map *(while paused)* |
 | `R` | Respawn at last reached/doused Light Pole |
 

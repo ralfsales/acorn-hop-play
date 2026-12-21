@@ -14,7 +14,8 @@ import java.util.BitSet;
  *  - D          : Secondary Attack (Fox: Taming Orb, Frog: Grass Vine Shot)
  *  - A          : Switch Hero (Pip the Fox <-> Bramble the Frog)
  *  - S          : Ride / Dismount Ally
- *  - Q / W / E / R : Pause (Q/Esc), Mute Sound (W), Title when paused (E), Respawn (R)
+ *  - W          : Switch / Cycle Active Ally (swap mount or choose lead ally!)
+ *  - Q / E / R / M : Pause (Q/Esc), World Map when paused (E), Respawn (R), Mute Sound (M)
  */
 public final class InputState implements KeyListener {
 
@@ -113,14 +114,19 @@ public final class InputState implements KeyListener {
         return isJustPressed(KeyEvent.VK_S);
     }
 
+    /** Switch / cycle between tamed allies (W). */
+    public boolean isSwitchAllyJustPressed() {
+        return isJustPressed(KeyEvent.VK_W);
+    }
+
     /** Pause / Resume (Q or Esc). */
     public boolean isPauseJustPressed() {
         return isJustPressed(KeyEvent.VK_Q) || isJustPressed(KeyEvent.VK_ESCAPE);
     }
 
-    /** Mute / Unmute audio (W). */
+    /** Mute / Unmute audio (M). */
     public boolean isMuteJustPressed() {
-        return isJustPressed(KeyEvent.VK_W);
+        return isJustPressed(KeyEvent.VK_M);
     }
 
     /** Return to Title while paused (E). */

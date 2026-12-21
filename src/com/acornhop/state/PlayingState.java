@@ -68,6 +68,7 @@ public final class PlayingState implements GameState {
     private Player player;
     private Point2D.Double respawnPoint;
     private LightPole lastVisitedPole;
+    private Critter preferredAlly;
 
     private List<Collectible> collectibles = new ArrayList<>();
     private List<Critter> critters = new ArrayList<>();
@@ -135,6 +136,7 @@ public final class PlayingState implements GameState {
         this.tileMap = new TileMap(data);
         this.respawnPoint = tileMap.getSpawnPoint();
         this.lastVisitedPole = null;
+        this.preferredAlly = null;
         this.player = new Player(respawnPoint.x, respawnPoint.y);
         this.collectibles = tileMap.createCollectibles();
         this.critters = tileMap.createCritters();
@@ -212,6 +214,12 @@ public final class PlayingState implements GameState {
     }
 
     private Critter findNearestMountableAlly() {
+        if (preferredAlly != null && preferredAlly.isActive() && preferredAlly.isTamed() && !preferredAlly.isMounted()) {
+            double pd = Math.hypot(preferredAlly.getCenterX() - player.getCenterX(), preferredAlly.getCenterY() - player.getCenterY());
+            if (pd <= MOUNT_RANGE_PX * 1.45) {
+                return preferredAlly;
+            }
+        }
         Critter nearest = null;
         double bestDist = MOUNT_RANGE_PX;
         for (Critter c : critters) {
@@ -402,7 +410,10 @@ public final class PlayingState implements GameState {
             return;
         }
 
-        // Mount / Dismount any tamed ally with [V] or [Shift]!
+        // Mount / Dismount any tamed ally with [S], and Switch / Cycle between allies with [W]!
+        if (input.isSwitchAllyJustPressed()) {
+            handleSwitchAlly();
+        }
         if (input.isMountJustPressed()) {
             handleMountToggle();
         }
@@ -699,6 +710,68 @@ public final class PlayingState implements GameState {
         }
 
         camera.follow(player.getCenterX(), player.getCenterY(), tileMap.getWidthPx(), tileMap.getHeightPx(), dt);
+    }
+
+    private void handleSwitchAlly() {
+        List<Critter> allies = getActiveAllies();
+        if (allies.isEmpty()) {
+            ctx.sound().playResist();
+            showBanner("No Tamed Allies Yet!", "Hit wild bots 3x with [D as Fox] to tame!", 1.8);
+            return;
+        }
+
+        if (player.isMounted()) {
+            Critter currentMount = player.getMountedAlly();
+            if (allies.size() == 1) {
+                ctx.sound().playResist();
+                showBanner("Only 1 Tamed Ally!", "Tame more bots (up to 3) to swap with [W]!", 1.6);
+                return;
+            }
+            int curIdx = allies.indexOf(currentMount);
+            Critter next = allies.get((curIdx + 1) % allies.size());
+
+            // Smoothly dismount previous ally nearby (so it cools off) & swap next ally underneath!
+            Critter prev = player.dismount(false);
+            if (prev != null) {
+                double backX = Math.max(4, Math.min(tileMap.getWidthPx() - 18,
+                    player.getCenterX() + (player.isFacingLeft() ? 14 : -26)));
+                double backY = Math.max(18, Math.min(tileMap.getHeightPx() - 28, player.getY()));
+                prev.teleportNear(backX, backY);
+            }
+            next.teleportNear(player.getCenterX() - next.getWidth() * 0.5, player.getY() + player.getHeight() - next.getHeight() + 2);
+            player.mount(next);
+            preferredAlly = next;
+
+            ctx.sound().playMount();
+            Particle.spawnSparkles(particles, rng, player.getCenterX(), player.getY() + player.getHeight(), Palette.TAME_PINK, 10);
+            Particle.spawnSparkles(particles, rng, player.getCenterX(), player.getY() + player.getHeight(), Palette.SPARKLE_GOLD, 8);
+            showBanner(
+                "Switched Mount -> " + next.getVariant().displayName() + "!",
+                "Ability: " + next.getVariant().mountTag() + " · Press [W] to cycle!",
+                1.9
+            );
+            return;
+        }
+
+        // On foot: cycle preferred lead ally and call it neatly beside the hero!
+        int curIdx = allies.indexOf(preferredAlly);
+        Critter next = allies.get((curIdx + 1) % allies.size());
+        preferredAlly = next;
+
+        double callX = Math.max(4, Math.min(tileMap.getWidthPx() - 18,
+            player.getCenterX() + (player.isFacingLeft() ? 14 : -26)));
+        double callY = Math.max(18, Math.min(tileMap.getHeightPx() - 28,
+            next.getVariant() == Critter.Variant.FLYER ? player.getY() - 10 : player.getY()));
+        next.teleportNear(callX, callY);
+
+        ctx.sound().playAcorn();
+        Particle.spawnSparkles(particles, rng, next.getCenterX(), next.getCenterY(), Palette.TAME_PINK, 10);
+        Particle.spawnSparkles(particles, rng, next.getCenterX(), next.getCenterY(), Palette.SPARKLE_GOLD, 6);
+        showBanner(
+            "Active Ally: " + next.getVariant().displayName() + " (" + next.getVariant().mountTag() + ")",
+            allies.size() > 1 ? "Press [S] to Ride · [W] to switch ally!" : "Called to your side — press [S] to Ride!",
+            1.9
+        );
     }
 
     private void handleMountToggle() {
@@ -1241,12 +1314,15 @@ public final class PlayingState implements GameState {
 
         // Ally Taming Slots (1..3 unlocked via crystals) + Crystal counter
         TamingStats taming = TamingStats.forCrystals(tamingCrystals);
-        int activeAllies = getActiveAllies().size();
+        List<Critter> activeAllyList = getActiveAllies();
+        int activeAllies = activeAllyList.size();
+        Critter highlightedAlly = player.isMounted() ? player.getMountedAlly() : preferredAlly;
         int slotStartX = 140;
         for (int i = 0; i < TamingStats.MAX_SLOTS_CAP; i++) {
             int sx = slotStartX + i * 7;
             if (i < activeAllies) {
-                g.setColor(Palette.OUTLINE);
+                boolean selectedSlot = activeAllyList.get(i) == highlightedAlly;
+                g.setColor(selectedSlot ? Palette.TEXT_GOLD : Palette.OUTLINE);
                 g.fillRect(sx - 1, 5, 7, 7);
                 g.drawImage(ctx.sprites().miniHeart.image(), sx, 6, null);
             } else if (i < taming.maxSlots()) {
@@ -1354,8 +1430,8 @@ public final class PlayingState implements GameState {
         drawCenteredText(g, "F : Fire/Water   D : Tame/Vine", w / 2, y + 46, Palette.FIRE_GOLD);
         drawCenteredText(g, "Arrows : Move/Aim   SPACE : Jump", w / 2, y + 58, Palette.SPARKLE_GOLD);
         drawCenteredText(g, "Mid-air Down : Ground Slam (Brick/Ice)", w / 2, y + 70, Palette.WATER_MINT);
-        drawCenteredText(g, "A : Switch Hero   S : Ride Ally", w / 2, y + 82, Palette.TAME_PINK);
-        drawCenteredText(g, "W : Sound   E : World Map", w / 2, y + 93, Palette.TEXT_CORAL);
+        drawCenteredText(g, "A : Switch Hero   S : Ride   W : Ally", w / 2, y + 82, Palette.TAME_PINK);
+        drawCenteredText(g, "M : Sound   E : World Map", w / 2, y + 93, Palette.TEXT_CORAL);
     }
 
     private static void drawShadowText(Graphics2D g, String text, int x, int y, Color color) {

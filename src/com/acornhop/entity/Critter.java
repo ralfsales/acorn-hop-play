@@ -137,6 +137,16 @@ public final class Critter extends Entity {
     public double getStaminaRatio() { return Math.max(0.0, Math.min(1.0, stamina / MAX_MOUNT_STAMINA)); }
     public boolean isTamed() { return tamed; }
     public boolean isMounted() { return mounted; }
+
+    /** Snaps a tamed ally cleanly next to or beneath the hero when switching allies with [W]. */
+    public void teleportNear(double targetX, double targetY) {
+        this.x = targetX;
+        this.y = targetY;
+        this.vx = 0;
+        this.vy = 0;
+        this.pendingTarget = null;
+        this.engageDelayTimer = 0;
+    }
     public void setMounted(boolean mounted) {
         this.mounted = mounted;
         this.vx = 0;
