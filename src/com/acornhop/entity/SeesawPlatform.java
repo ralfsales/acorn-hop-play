@@ -24,31 +24,42 @@ public final class SeesawPlatform extends Entity {
     private final int pivotCol;
     private final int pivotRow;
     private final double pivotX;
-    private final double pivotY;
+    private final double basePivotY;
+    private double pivotY;
 
     // Normalized tilt in [-1.0 .. +1.0] (+1 = tilted down to the RIGHT toward the lake!)
     private double tilt;
     private int lastTargetTilt;
+    private double regrowTimer;
 
     public SeesawPlatform(int pivotCol, int pivotRow) {
         super(
             pivotCol * TileMap.TILE_SIZE - 16,
-            pivotRow * TileMap.TILE_SIZE,
+            (pivotRow + 1) * TileMap.TILE_SIZE - BEAM_HEIGHT,
             BEAM_WIDTH,
             BEAM_HEIGHT
         );
         this.pivotCol = pivotCol;
         this.pivotRow = pivotRow;
         this.pivotX = pivotCol * TileMap.TILE_SIZE + 8.0;
-        this.pivotY = pivotRow * TileMap.TILE_SIZE + 3.5;
+        // Rests directly flush on top of the two support bushes in (pivotRow + 1)!
+        this.basePivotY = (pivotRow + 1) * TileMap.TILE_SIZE - BEAM_HEIGHT * 0.5;
+        this.pivotY = this.basePivotY;
     }
 
     public SeesawPlatform copy() {
         return new SeesawPlatform(pivotCol, pivotRow);
     }
 
+    public int getLeftBushCol() { return pivotCol - 1; }
+    public int getRightBushCol() { return pivotCol + 1; }
+    public int getSupportRow() { return pivotRow + 1; }
+
     /**
      * Updates the platform tilt based on its left/right bush supports.
+     * Supports BOTH:
+     *   - Burning one bush with Fox Fireball [F] so that side drops down!
+     *   - Growing one bush taller with Frog Grass Shot [D] so that side lifts up!
      * Returns {@code true} on the exact tick the platform begins tilting so SFX can trigger!
      */
     public boolean update(double dt, TileMap map) {
@@ -61,24 +72,42 @@ public final class SeesawPlatform extends Entity {
         boolean leftSupported = (leftTile == TileType.BUSH);
         boolean rightSupported = (rightTile == TileType.BUSH);
 
-        // Also reward growing either bush taller (stacking a bush into pivotRow!)
+        // Also check if either bush was grown taller into pivotRow!
         boolean leftGrown = (map.getTile(leftCol, pivotRow) == TileType.BUSH);
         boolean rightGrown = (map.getTile(rightCol, pivotRow) == TileType.BUSH);
 
+        // Anti-softlock: if BOTH bushes were burned away, gently sprout the left support bush back!
+        if (!leftSupported && !rightSupported && leftTile == TileType.AIR && rightTile == TileType.AIR) {
+            regrowTimer += dt;
+            if (regrowTimer >= 1.8) {
+                regrowTimer = 0;
+                map.restoreBushIfAir(leftCol, supportRow);
+                leftSupported = true;
+            }
+        } else {
+            regrowTimer = 0;
+        }
+
         int targetTilt = 0;
+        double targetPivotY = basePivotY;
         if ((!rightSupported && leftSupported) || (leftGrown && !rightGrown)) {
             targetTilt = 1; // Tilts down toward the RIGHT!
+            if (leftGrown) targetPivotY = basePivotY - 6.0;
         } else if ((!leftSupported && rightSupported) || (rightGrown && !leftGrown)) {
             targetTilt = -1; // Tilts down toward the LEFT!
+            if (rightGrown) targetPivotY = basePivotY - 6.0;
         }
 
         boolean justTipped = (targetTilt != 0 && targetTilt != lastTargetTilt);
         lastTargetTilt = targetTilt;
 
-        tilt += (targetTilt - tilt) * Math.min(1.0, dt * 6.2);
+        double smooth = Math.min(1.0, dt * 6.2);
+        tilt += (targetTilt - tilt) * smooth;
         if (Math.abs(tilt - targetTilt) < 0.005) {
             tilt = targetTilt;
         }
+        pivotY += (targetPivotY - pivotY) * smooth;
+        this.y = pivotY - BEAM_HEIGHT * 0.5;
         return justTipped;
     }
 

@@ -349,6 +349,17 @@ public final class TileMap {
         return reactToElementWithTarget(col, row, element).reaction();
     }
 
+    /** Gently regrows a support bush if its cell is AIR or still burning (prevents seesaw puzzle soft-locks). */
+    public boolean restoreBushIfAir(int col, int row) {
+        if (col >= 0 && col < cols && row >= 0 && row < rows
+                && (grid[row][col] == TileType.AIR || grid[row][col] == TileType.BURNING_BUSH)) {
+            grid[row][col] = TileType.BUSH;
+            burnTimers.remove(pack(col, row));
+            return true;
+        }
+        return false;
+    }
+
     public TileType getTile(int col, int row) {
         if (col < 0 || col >= cols) {
             return TileType.STONE;

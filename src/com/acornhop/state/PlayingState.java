@@ -70,8 +70,8 @@ public final class PlayingState implements GameState {
     };
 
     private static final TutorialHint[] LAGOON_PUZZLE_HINTS = {
-        new TutorialHint(30,  "Lagoon Puzzle: Tilt & Freeze!", "Freeze lake [Frog F], then burn right bush [Fox F]!"),
-        new TutorialHint(99,  "Puzzle #2: Clear & Freeze!",    "Smash the middle Brick, freeze both pools & tilt!")
+        new TutorialHint(32,  "Roll the Heavy Stone Ball!",    "Freeze lake [F]! Burn [Fox F] or grow bush [Frog D]"),
+        new TutorialHint(100, "Puzzle #2: Clear & Roll!",      "Break Brick, freeze pools, then burn or grow a bush!")
     };
 
     private final GameContext ctx;
@@ -490,7 +490,7 @@ public final class PlayingState implements GameState {
         }
 
         // Update hero & react to physics / mount ability events
-        Player.UpdateEvents events = player.update(dt, input, tileMap, movingPlatforms);
+        Player.UpdateEvents events = player.update(dt, input, tileMap, movingPlatforms, seesaws, boulders);
         if (events.jumped()) {
             ctx.sound().playJump();
             Particle.spawnDust(particles, rng, player.getCenterX(), player.getY() + player.getHeight(), 5);

@@ -45,9 +45,11 @@ public final class RollingBoulder extends Entity {
     private State state = State.PERCHED;
     private double vx;
     private double vy;
+    private double deltaX;
     private double rotation;
     private double respawnTimer;
     private double stuckTimer;
+    private boolean launchedWrongSide;
     private PuzzleGate lockedGate;
 
     public RollingBoulder(SeesawPlatform homeSeesaw) {
@@ -59,8 +61,11 @@ public final class RollingBoulder extends Entity {
 
     public State getState() { return state; }
     public PuzzleGate getLockedGate() { return lockedGate; }
+    public double getDeltaX() { return deltaX; }
+    public boolean isTangible() { return state != State.SPLASHED; }
 
     public TickEvent update(double dt, TileMap map, List<PuzzleGate> gates) {
+        deltaX = 0;
         if (state == State.LOCKED) {
             return TickEvent.NONE;
         }
@@ -68,6 +73,10 @@ public final class RollingBoulder extends Entity {
         if (state == State.SPLASHED) {
             respawnTimer -= dt;
             if (respawnTimer <= 0) {
+                if (launchedWrongSide) {
+                    // If tilted the wrong way by burning the left bush, gently sprout it back so you can retry!
+                    map.restoreBushIfAir(homeSeesaw.getLeftBushCol(), homeSeesaw.getSupportRow());
+                }
                 resetToSeesaw();
                 return TickEvent.RESPAWNED;
             }
@@ -83,11 +92,13 @@ public final class RollingBoulder extends Entity {
                 state = State.ROLLING;
                 vx = LAUNCH_SPEED;
                 stuckTimer = 0;
+                launchedWrongSide = false;
                 return TickEvent.LAUNCHED;
             } else if (homeSeesaw.isTiltedLeft()) {
                 state = State.ROLLING;
                 vx = -LAUNCH_SPEED;
                 stuckTimer = 0;
+                launchedWrongSide = true;
                 return TickEvent.LAUNCHED;
             }
             return TickEvent.NONE;
@@ -171,7 +182,8 @@ public final class RollingBoulder extends Entity {
             }
         }
 
-        rotation += (x - prevX) / 7.0;
+        deltaX = x - prevX;
+        rotation += deltaX / 7.0;
 
         // 4. Check weighted Floor Sockets on PuzzleGates (opens ALL iron bar gates paired to this socket!)
         for (PuzzleGate gate : gates) {
@@ -191,7 +203,12 @@ public final class RollingBoulder extends Entity {
             }
         }
 
-        // 5. Out-of-bounds or blocked-by-wall timeout -> respawn neatly back on seesaw so puzzle never soft-locks!
+        // 5. Rolled off the wrong (left) side, blocked by a wall, or out-of-bounds -> respawn neatly back on top of the seesaw!
+        if (launchedWrongSide && getCenterX() < homeSeesaw.getPivotX() - 62.0) {
+            state = State.SPLASHED;
+            respawnTimer = 0.45;
+            return TickEvent.NONE;
+        }
         if (hitWall || Math.abs(vx) < 12.0) {
             stuckTimer += dt;
         } else {

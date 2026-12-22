@@ -77,6 +77,7 @@ public final class Player extends Entity {
     private double slamStartupTimer;
     private boolean dismountHopping;
     private MovingPlatform standingPlatform;
+    private RollingBoulder standingBoulder;
 
     private ActionState actionState = ActionState.IDLE;
     private double animTime;
@@ -160,6 +161,7 @@ public final class Player extends Entity {
         this.groundSlamming = false;
         this.slamStartupTimer = 0;
         this.standingPlatform = null;
+        this.standingBoulder = null;
         this.invulnTimer = 1.1;
         this.squashX = 1.0;
         this.squashY = 1.0;
@@ -170,10 +172,21 @@ public final class Player extends Entity {
     }
 
     public UpdateEvents update(double dt, InputState input, TileMap map) {
-        return update(dt, input, map, List.of());
+        return update(dt, input, map, List.of(), List.of(), List.of());
     }
 
     public UpdateEvents update(double dt, InputState input, TileMap map, List<MovingPlatform> movingPlatforms) {
+        return update(dt, input, map, movingPlatforms, List.of(), List.of());
+    }
+
+    public UpdateEvents update(
+        double dt,
+        InputState input,
+        TileMap map,
+        List<MovingPlatform> movingPlatforms,
+        List<SeesawPlatform> seesaws,
+        List<RollingBoulder> boulders
+    ) {
         animTime += dt;
         if (invulnTimer > 0) {
             invulnTimer = Math.max(0, invulnTimer - dt);
@@ -193,9 +206,11 @@ public final class Player extends Entity {
         boolean isWaterMount = mountKind == Critter.Variant.WATER_STRIDER;
         boolean isDoubleJumpMount = mountKind == Critter.Variant.HOPPER;
 
-        // Carry the hero smoothly with any sideways-moving platform underfoot!
+        // Carry the hero smoothly with any sideways-moving platform or rolling boulder underfoot!
         if (standingPlatform != null && onGround && !isFlyingMount && !groundSlamming) {
             carryHorizontal(standingPlatform.getDeltaX(), map);
+        } else if (standingBoulder != null && standingBoulder.isTangible() && onGround && !isFlyingMount && !groundSlamming) {
+            carryHorizontal(standingBoulder.getDeltaX(), map);
         }
 
         // 1. Mid-air Ground Slam trigger (press Down right after jumping!)
@@ -265,7 +280,7 @@ public final class Player extends Entity {
                 vy = Math.min(130.0, vy + 460.0 * dt);
             } else {
                 // Automatic cozy hover: stays level in mid-air and maintains a hover cushion above any floor/water/magma!
-                double floorDist = distanceToSurfaceBelow(map, movingPlatforms, 22.0);
+                double floorDist = distanceToSurfaceBelow(map, movingPlatforms, seesaws, boulders, 22.0);
                 double desiredClearance = 12.0;
                 double bobVy = Math.sin(animTime * 4.2) * 7.5;
                 double targetHoverVy;
@@ -325,10 +340,10 @@ public final class Player extends Entity {
         }
 
         // 4. Axis-separated collision
-        moveHorizontal(dt, map);
+        moveHorizontal(dt, map, boulders);
 
         boolean wasOnGround = onGround;
-        VerticalResult vRes = moveVertical(dt, map, movingPlatforms, isWaterMount);
+        VerticalResult vRes = moveVertical(dt, map, movingPlatforms, seesaws, boulders, isWaterMount, wasOnGround);
         boolean landed = !wasOnGround && onGround && !vRes.slammed;
         if (landed) {
             squashX = 1.24;
@@ -387,8 +402,14 @@ public final class Player extends Entity {
         );
     }
 
-    /** Measures vertical pixels from the hero's feet to the nearest floor, log, water, hazard, or moving platform below. */
-    private double distanceToSurfaceBelow(TileMap map, List<MovingPlatform> movingPlatforms, double maxCheckPx) {
+    /** Measures vertical pixels from the hero's feet to the nearest floor, log, water, hazard, platform, or boulder below. */
+    private double distanceToSurfaceBelow(
+        TileMap map,
+        List<MovingPlatform> movingPlatforms,
+        List<SeesawPlatform> seesaws,
+        List<RollingBoulder> boulders,
+        double maxCheckPx
+    ) {
         double bottom = y + height;
         int leftCol = (int) Math.floor((x + 1) / TileMap.TILE_SIZE);
         int rightCol = (int) Math.floor((x + width - 1) / TileMap.TILE_SIZE);
@@ -411,6 +432,22 @@ public final class Player extends Entity {
         for (MovingPlatform mp : movingPlatforms) {
             if (x + width - 1 > mp.getX() && x + 1 < mp.getX() + mp.getWidth()) {
                 double dist = mp.getY() - bottom;
+                if (dist >= -2.0 && dist <= maxCheckPx) {
+                    best = Math.min(best, Math.max(0.0, dist));
+                }
+            }
+        }
+        for (SeesawPlatform sp : seesaws) {
+            if (sp.spansX(getCenterX())) {
+                double dist = sp.getSurfaceYAt(getCenterX()) - bottom;
+                if (dist >= -2.0 && dist <= maxCheckPx) {
+                    best = Math.min(best, Math.max(0.0, dist));
+                }
+            }
+        }
+        for (RollingBoulder b : boulders) {
+            if (b.isTangible() && x + width - 1 > b.getX() && x + 1 < b.getX() + b.getWidth()) {
+                double dist = b.getY() - bottom;
                 if (dist >= -2.0 && dist <= maxCheckPx) {
                     best = Math.min(best, Math.max(0.0, dist));
                 }
@@ -445,7 +482,7 @@ public final class Player extends Entity {
         }
     }
 
-    private void moveHorizontal(double dt, TileMap map) {
+    private void moveHorizontal(double dt, TileMap map, List<RollingBoulder> boulders) {
         x += vx * dt;
         int topRow = (int) Math.floor((y + 1) / TileMap.TILE_SIZE);
         int bottomRow = (int) Math.floor((y + height - 1) / TileMap.TILE_SIZE);
@@ -469,6 +506,24 @@ public final class Player extends Entity {
                 }
             }
         }
+
+        // Heavy puzzle boulders are tangible & solid horizontally — too heavy to push around!
+        for (RollingBoulder b : boulders) {
+            if (!b.isTangible()) {
+                continue;
+            }
+            if (y + height > b.getY() + 4.0 && y < b.getY() + b.getHeight() - 1.0) {
+                if (x + width > b.getX() && x < b.getX() + b.getWidth()) {
+                    if (getCenterX() < b.getCenterX()) {
+                        x = b.getX() - width - 0.001;
+                        if (vx > 0) vx = 0;
+                    } else {
+                        x = b.getX() + b.getWidth() + 0.001;
+                        if (vx < 0) vx = 0;
+                    }
+                }
+            }
+        }
     }
 
     private record VerticalResult(
@@ -480,18 +535,67 @@ public final class Player extends Entity {
         static final VerticalResult NONE = new VerticalResult(false, null, 0, 0);
     }
 
-    private VerticalResult moveVertical(double dt, TileMap map, List<MovingPlatform> movingPlatforms, boolean waterWalker) {
+    private VerticalResult moveVertical(
+        double dt,
+        TileMap map,
+        List<MovingPlatform> movingPlatforms,
+        List<SeesawPlatform> seesaws,
+        List<RollingBoulder> boulders,
+        boolean waterWalker,
+        boolean wasOnGround
+    ) {
         double prevBottom = y + height;
         y += vy * dt;
         onGround = false;
         onWaterSurface = false;
         standingPlatform = null;
+        standingBoulder = null;
 
         int leftCol = (int) Math.floor((x + 1) / TileMap.TILE_SIZE);
         int rightCol = (int) Math.floor((x + width - 1) / TileMap.TILE_SIZE);
 
         if (vy >= 0) {
-            // Check one-way sideways-moving sky platforms first so riding over tiles feels crisp!
+            // 1. Tangible heavy puzzle boulders — hero can land & stand right on top of them!
+            for (RollingBoulder b : boulders) {
+                if (b.isTangible() && x + width - 1 > b.getX() && x + 1 < b.getX() + b.getWidth()) {
+                    double ballTop = b.getY();
+                    if (prevBottom <= ballTop + 5.0 && y + height >= ballTop) {
+                        y = ballTop - height;
+                        vy = 0;
+                        onGround = true;
+                        standingBoulder = b;
+                        if (groundSlamming) {
+                            groundSlamming = false;
+                            squashX = 1.38;
+                            squashY = 0.65;
+                            return new VerticalResult(true, null, 0, 0);
+                        }
+                        return VerticalResult.NONE;
+                    }
+                }
+            }
+
+            // 2. Tangible tilting seesaw platforms — hero can land & walk along the plank!
+            for (SeesawPlatform sp : seesaws) {
+                if (sp.spansX(getCenterX())) {
+                    double surfY = sp.getSurfaceYAt(getCenterX());
+                    double slopeMargin = wasOnGround ? 5.0 : 0.0;
+                    if (prevBottom <= surfY + 6.0 && y + height >= surfY - slopeMargin) {
+                        y = surfY - height;
+                        vy = 0;
+                        onGround = true;
+                        if (groundSlamming) {
+                            groundSlamming = false;
+                            squashX = 1.38;
+                            squashY = 0.65;
+                            return new VerticalResult(true, null, 0, 0);
+                        }
+                        return VerticalResult.NONE;
+                    }
+                }
+            }
+
+            // 3. Check one-way sideways-moving sky platforms!
             for (MovingPlatform mp : movingPlatforms) {
                 if (x + width - 1 > mp.getX() && x + 1 < mp.getX() + mp.getWidth()) {
                     double platTop = mp.getY();
@@ -661,6 +765,7 @@ public final class Player extends Entity {
         this.groundSlamming = false;
         this.slamStartupTimer = 0;
         this.standingPlatform = null;
+        this.standingBoulder = null;
         this.invulnTimer = 1.6;
         this.squashX = 0.76;
         this.squashY = 1.28;
