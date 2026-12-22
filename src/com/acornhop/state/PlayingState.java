@@ -474,16 +474,19 @@ public final class PlayingState implements GameState {
                 }
                 case RESPAWNED -> {
                     Particle.spawnSparkles(particles, rng, boulder.getCenterX(), boulder.getCenterY(), Palette.SPARKLE_GOLD, 10);
+                    Particle.spawnLeaves(particles, rng, boulder.getCenterX(), boulder.getY() + 20, 8);
                 }
-                case SOCKET_LOCKED -> {
+                case DOOR_SLAMMED -> {
+                    ctx.sound().playShatter();
                     ctx.sound().playPuzzleSolved();
-                    camera.triggerShake(2.8, 0.20);
-                    Particle.spawnSparkles(particles, rng, boulder.getCenterX(), boulder.getCenterY(), Palette.TEXT_GOLD, 18);
-                    Particle.spawnSparkles(particles, rng, boulder.getCenterX(), boulder.getCenterY(), Palette.LEAF_EMERALD, 12);
-                    if (boulder.getLockedGate() != null) {
-                        Particle.spawnSparkles(particles, rng, boulder.getLockedGate().getCenterX(), boulder.getLockedGate().getCenterY(), Palette.TEXT_GOLD, 16);
+                    camera.triggerShake(3.4, 0.24);
+                    Particle.spawnDust(particles, rng, boulder.getCenterX(), boulder.getCenterY(), 14);
+                    Particle.spawnSparkles(particles, rng, boulder.getCenterX(), boulder.getCenterY(), new Color(0xD8E6EE), 16);
+                    Particle.spawnSparkles(particles, rng, boulder.getCenterX(), boulder.getCenterY(), Palette.TEXT_GOLD, 16);
+                    if (boulder.getSlammedGate() != null) {
+                        Particle.spawnSparkles(particles, rng, boulder.getSlammedGate().getCenterX(), boulder.getSlammedGate().getCenterY(), Palette.TEXT_GOLD, 16);
                     }
-                    showBanner("Puzzle Solved! Gate Opened!", "Douse the uncovered Light Pole with Frog [F]!", 2.4);
+                    showBanner("Iron Door Slammed Open!", "Douse the uncovered Light Pole with Frog [F]!", 2.4);
                 }
                 case NONE -> {}
             }

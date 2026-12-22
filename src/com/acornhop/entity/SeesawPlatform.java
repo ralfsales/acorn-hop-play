@@ -55,6 +55,16 @@ public final class SeesawPlatform extends Entity {
     public int getRightBushCol() { return pivotCol + 1; }
     public int getSupportRow() { return pivotRow + 1; }
 
+    /** Resets the seesaw AND both support bushes back to their original flat resting state! */
+    public void resetToLevel(TileMap map) {
+        map.resetSeesawSupports(pivotCol - 1, pivotCol + 1, pivotRow + 1);
+        this.tilt = 0;
+        this.lastTargetTilt = 0;
+        this.regrowTimer = 0;
+        this.pivotY = this.basePivotY;
+        this.y = this.pivotY - BEAM_HEIGHT * 0.5;
+    }
+
     /**
      * Updates the platform tilt based on its left/right bush supports.
      * Supports BOTH:

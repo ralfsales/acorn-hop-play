@@ -62,7 +62,6 @@ public final class TileMap {
     private final List<MovingPlatform> initialMovingPlatforms = new ArrayList<>();
     private final List<SeesawPlatform> initialSeesaws = new ArrayList<>();
     private final List<PuzzleGate> puzzleGates = new ArrayList<>();
-    private final List<int[]> parsedSockets = new ArrayList<>();
     private final List<int[]> parsedGateTiles = new ArrayList<>();
 
     private final Map<Long, Double> burnTimers = new HashMap<>();
@@ -93,44 +92,25 @@ public final class TileMap {
         if (parsedGateTiles.isEmpty()) {
             return;
         }
-        // Group contiguous vertical '|' tiles per column into PuzzleGate instances
+        // Group contiguous vertical '|' tiles per column, pairing iron doors within 8 cols into one vault!
         Map<Integer, List<Integer>> byCol = new HashMap<>();
         for (int[] gt : parsedGateTiles) {
             byCol.computeIfAbsent(gt[0], k -> new ArrayList<>()).add(gt[1]);
         }
         List<Integer> sortedGateCols = new ArrayList<>(byCol.keySet());
         sortedGateCols.sort(Integer::compareTo);
-        java.util.Set<Long> drawnSockets = new java.util.HashSet<>();
+        int groupId = 0;
+        int prevCol = -100;
         for (int gateCol : sortedGateCols) {
+            if (prevCol >= 0 && gateCol - prevCol > 8) {
+                groupId++;
+            }
             List<Integer> rs = byCol.get(gateCol);
             rs.sort(Integer::compareTo);
             int topRow = rs.get(0);
             int span = rs.get(rs.size() - 1) - topRow + 1;
-
-            // Pair with the nearest '@' socket to the left (fallback: closest socket overall)
-            int sockCol = Math.max(1, gateCol - 2);
-            int sockRow = topRow + span - 1;
-            int bestDist = Integer.MAX_VALUE;
-            for (int[] s : parsedSockets) {
-                int dist = gateCol - s[0];
-                if (dist >= 0 && dist < bestDist) {
-                    bestDist = dist;
-                    sockCol = s[0];
-                    sockRow = s[1];
-                }
-            }
-            if (bestDist == Integer.MAX_VALUE && !parsedSockets.isEmpty()) {
-                for (int[] s : parsedSockets) {
-                    int dist = Math.abs(gateCol - s[0]);
-                    if (dist < bestDist) {
-                        bestDist = dist;
-                        sockCol = s[0];
-                        sockRow = s[1];
-                    }
-                }
-            }
-            boolean drawSocket = drawnSockets.add(pack(sockCol, sockRow));
-            puzzleGates.add(new PuzzleGate(gateCol, topRow, span, sockCol, sockRow, drawSocket));
+            puzzleGates.add(new PuzzleGate(gateCol, topRow, span, groupId));
+            prevCol = gateCol;
         }
     }
 
@@ -248,10 +228,6 @@ public final class TileMap {
                 initialSeesaws.add(new SeesawPlatform(c, r));
                 yield TileType.AIR;
             }
-            case '@' -> {
-                parsedSockets.add(new int[]{c, r});
-                yield TileType.AIR;
-            }
             case '|' -> {
                 parsedGateTiles.add(new int[]{c, r});
                 yield TileType.AIR;
@@ -358,6 +334,30 @@ public final class TileMap {
             return true;
         }
         return false;
+    }
+
+    /**
+     * Resets both support bushes of a seesaw back to their original 1-block level form
+     * (clearing any burn timers AND trimming any grown bush blocks above them).
+     */
+    public void resetSeesawSupports(int leftCol, int rightCol, int supportRow) {
+        int[] colsToReset = {leftCol, rightCol};
+        for (int c : colsToReset) {
+            if (c < 0 || c >= cols || supportRow < 0 || supportRow >= rows) {
+                continue;
+            }
+            grid[supportRow][c] = TileType.BUSH;
+            burnTimers.remove(pack(c, supportRow));
+            // Clear any stacked bushes grown above the base support row
+            for (int r = supportRow - 1; r >= 0; r--) {
+                if (grid[r][c] == TileType.BUSH || grid[r][c] == TileType.BURNING_BUSH) {
+                    grid[r][c] = TileType.AIR;
+                    burnTimers.remove(pack(c, r));
+                } else {
+                    break;
+                }
+            }
+        }
     }
 
     public TileType getTile(int col, int row) {

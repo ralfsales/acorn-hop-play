@@ -6,13 +6,15 @@ import com.acornhop.world.TileType;
 
 import java.awt.Graphics2D;
 import java.awt.geom.AffineTransform;
+import java.awt.geom.Rectangle2D;
 import java.util.List;
 
 /**
- * A heavy carved Acorn-Stone puzzle ball that starts perched on a {@link SeesawPlatform}.
- * Tilt the platform by burning its lake-side support bush (or growing the opposite bush)
- * to send the ball rolling across frozen Ice paths and into a {@link PuzzleGate} socket!
- * If it splashes into unfrozen Water or gets blocked by a wall, it safely respawns back on its seesaw.
+ * A heavy carved Acorn-Stone puzzle ball resting on a {@link SeesawPlatform}.
+ * Tilt the platform (burn one support bush or grow the opposite bush taller) to launch it:
+ *   - Over frozen Ice: glides across and SLAMS directly into the Iron-Bar Door to knock it down!
+ *   - Into unfrozen Water (or wrong-side tilt / blocked wall): resets BOTH the ball AND the seesaw
+ *     (plus both bushes!) back to their original flat resting form so there is never an infinite loop!
  */
 public final class RollingBoulder extends Entity {
 
@@ -20,7 +22,7 @@ public final class RollingBoulder extends Entity {
         PERCHED,
         ROLLING,
         SPLASHED,
-        LOCKED
+        SOLVED
     }
 
     public enum TickEvent {
@@ -28,19 +30,18 @@ public final class RollingBoulder extends Entity {
         LAUNCHED,
         SPLASHED_IN_WATER,
         RESPAWNED,
-        SOCKET_LOCKED
+        DOOR_SLAMMED
     }
 
     private static final double GRAVITY = 560.0;
     private static final double MAX_FALL = 260.0;
     private static final double LAUNCH_SPEED = 86.0;
-    private static final double ICE_CRUISE_SPEED = 112.0;
-    private static final double GROUND_CRUISE_SPEED = 82.0;
-    private static final double RESPAWN_DELAY = 1.35;
+    private static final double ICE_CRUISE_SPEED = 114.0;
+    private static final double GROUND_CRUISE_SPEED = 86.0;
+    private static final double RESPAWN_DELAY = 1.25;
 
     private final SeesawPlatform homeSeesaw;
     private final double startX;
-    private final double startY;
 
     private State state = State.PERCHED;
     private double vx;
@@ -50,33 +51,30 @@ public final class RollingBoulder extends Entity {
     private double respawnTimer;
     private double stuckTimer;
     private boolean launchedWrongSide;
-    private PuzzleGate lockedGate;
+    private PuzzleGate slammedGate;
 
     public RollingBoulder(SeesawPlatform homeSeesaw) {
         super(homeSeesaw.getPivotX() - 7.0, homeSeesaw.getSurfaceYAt(homeSeesaw.getPivotX()) - 14.0, 14, 14);
         this.homeSeesaw = homeSeesaw;
         this.startX = this.x;
-        this.startY = this.y;
     }
 
     public State getState() { return state; }
-    public PuzzleGate getLockedGate() { return lockedGate; }
+    public PuzzleGate getSlammedGate() { return slammedGate; }
     public double getDeltaX() { return deltaX; }
-    public boolean isTangible() { return state != State.SPLASHED; }
+    public boolean isTangible() { return state == State.PERCHED || state == State.ROLLING; }
 
     public TickEvent update(double dt, TileMap map, List<PuzzleGate> gates) {
         deltaX = 0;
-        if (state == State.LOCKED) {
+        if (state == State.SOLVED) {
             return TickEvent.NONE;
         }
 
         if (state == State.SPLASHED) {
             respawnTimer -= dt;
             if (respawnTimer <= 0) {
-                if (launchedWrongSide) {
-                    // If tilted the wrong way by burning the left bush, gently sprout it back so you can retry!
-                    map.restoreBushIfAir(homeSeesaw.getLeftBushCol(), homeSeesaw.getSupportRow());
-                }
+                // Reset BOTH the platform (+ bushes!) AND the ball back to original level resting state!
+                homeSeesaw.resetToLevel(map);
                 resetToSeesaw();
                 return TickEvent.RESPAWNED;
             }
@@ -105,7 +103,7 @@ public final class RollingBoulder extends Entity {
         }
 
         // state == ROLLING
-        // 1. Follow home seesaw surface while still on the plank!
+        // 1. Follow home seesaw surface while still on the plank
         boolean onSeesaw = false;
         if (homeSeesaw.spansX(getCenterX())) {
             double surfY = homeSeesaw.getSurfaceYAt(getCenterX());
@@ -122,9 +120,27 @@ public final class RollingBoulder extends Entity {
             vy = Math.min(MAX_FALL, vy + GRAVITY * dt);
         }
 
-        // 2. Horizontal movement & solid wall collision
+        // 2. Horizontal movement -> check direct Iron-Bar Door SLAM first (before solid tile bounce!)
         double prevX = x;
         x += vx * dt;
+        Rectangle2D.Double hitBox = new Rectangle2D.Double(x - 1, y, width + 2, height);
+        for (PuzzleGate gate : gates) {
+            if (!gate.isOpen() && hitBox.intersects(gate.getBounds())) {
+                int dir = vx >= 0 ? 1 : -1;
+                for (PuzzleGate linked : gates) {
+                    if (linked.sharesVaultWith(gate)) {
+                        linked.slamOpen(dir);
+                    }
+                }
+                this.slammedGate = gate;
+                this.state = State.SOLVED;
+                this.vx = 0;
+                this.vy = 0;
+                return TickEvent.DOOR_SLAMMED;
+            }
+        }
+
+        // Solid wall collision (e.g., unbroken Stone Brick blocker in Puzzle #2)
         int topRow = (int) Math.floor((y + 2) / TileMap.TILE_SIZE);
         int bottomRow = (int) Math.floor((y + height - 2) / TileMap.TILE_SIZE);
         boolean hitWall = false;
@@ -150,7 +166,7 @@ public final class RollingBoulder extends Entity {
             }
         }
 
-        // 3. Vertical movement & surface interaction (ICE glides fast! WATER splashes & resets!)
+        // 3. Vertical movement & surface interaction (ICE glides fast! WATER splashes & resets seesaw!)
         if (!onSeesaw) {
             y += vy * dt;
             int centerCol = (int) Math.floor(getCenterX() / TileMap.TILE_SIZE);
@@ -158,7 +174,6 @@ public final class RollingBoulder extends Entity {
             TileType under = map.getTile(centerCol, footRow);
 
             if (under.isWater()) {
-                // Unfrozen lake! Splash and schedule a friendly respawn back on the seesaw!
                 state = State.SPLASHED;
                 respawnTimer = RESPAWN_DELAY;
                 return TickEvent.SPLASHED_IN_WATER;
@@ -166,15 +181,12 @@ public final class RollingBoulder extends Entity {
             if (under.isSolid() || under.isOneWay()) {
                 y = footRow * TileMap.TILE_SIZE - height;
                 vy = 0;
-                // Maintain smooth momentum across frozen ICE and flat shore stones!
                 double dir = vx >= 0 ? 1.0 : -1.0;
                 if (Math.abs(vx) > 6.0) {
                     if (under == TileType.ICE) {
-                        // Slick frozen ice accelerates & maintains brisk glide speed!
                         vx += dir * 95.0 * dt;
                         if (Math.abs(vx) > ICE_CRUISE_SPEED) vx = dir * ICE_CRUISE_SPEED;
                     } else {
-                        // Steady cozy roll on grass/stone toward the socket
                         double target = dir * GROUND_CRUISE_SPEED;
                         vx += (target - vx) * Math.min(1.0, dt * 3.5);
                     }
@@ -185,28 +197,10 @@ public final class RollingBoulder extends Entity {
         deltaX = x - prevX;
         rotation += deltaX / 7.0;
 
-        // 4. Check weighted Floor Sockets on PuzzleGates (opens ALL iron bar gates paired to this socket!)
-        for (PuzzleGate gate : gates) {
-            if (!gate.isOpen() && getBounds().intersects(gate.getSocketBounds())) {
-                for (PuzzleGate linked : gates) {
-                    if (linked.sharesSocketWith(gate)) {
-                        linked.unlock();
-                    }
-                }
-                this.lockedGate = gate;
-                this.state = State.LOCKED;
-                this.x = gate.getSocketCenterX() - width * 0.5;
-                this.y = gate.getSocketBottomY() - height - 2;
-                this.vx = 0;
-                this.vy = 0;
-                return TickEvent.SOCKET_LOCKED;
-            }
-        }
-
-        // 5. Rolled off the wrong (left) side, blocked by a wall, or out-of-bounds -> respawn neatly back on top of the seesaw!
+        // 4. Rolled off the wrong (left) side, blocked by a brick wall, or fell out -> reset ball & seesaw!
         if (launchedWrongSide && getCenterX() < homeSeesaw.getPivotX() - 62.0) {
             state = State.SPLASHED;
-            respawnTimer = 0.45;
+            respawnTimer = 0.50;
             return TickEvent.NONE;
         }
         if (hitWall || Math.abs(vx) < 12.0) {
@@ -214,7 +208,7 @@ public final class RollingBoulder extends Entity {
         } else {
             stuckTimer = 0;
         }
-        if (stuckTimer >= 1.2 || y > map.getHeightPx() + 16 || x < -16 || x > map.getWidthPx() + 16) {
+        if (stuckTimer >= 1.1 || y > map.getHeightPx() + 16 || x < -16 || x > map.getWidthPx() + 16) {
             state = State.SPLASHED;
             respawnTimer = 0.65;
             return TickEvent.NONE;
@@ -229,12 +223,14 @@ public final class RollingBoulder extends Entity {
         this.y = homeSeesaw.getSurfaceYAt(getCenterX()) - height;
         this.vx = 0;
         this.vy = 0;
+        this.deltaX = 0;
         this.rotation = 0;
         this.stuckTimer = 0;
+        this.launchedWrongSide = false;
     }
 
     public void render(Graphics2D g, SpriteBank sprites, int camX, int camY) {
-        if (state == State.SPLASHED) {
+        if (!isTangible()) {
             return;
         }
         int drawX = (int) Math.round(x) - camX;
