@@ -65,6 +65,7 @@ public final class SpriteBank {
     public final PixelSprite tileObsidian;
     public final PixelSprite tileVinedObsidian;
     public final PixelSprite movingPlatform;
+    public final PixelSprite rollingBoulder;
 
     // Collectibles, checkpoints, critters & goal
     public final PixelSprite acorn;
@@ -133,6 +134,7 @@ public final class SpriteBank {
         this.tileObsidian = buildObsidianTile(p);
         this.tileVinedObsidian = buildVinedObsidianTile(p);
         this.movingPlatform = buildMovingPlatform(p);
+        this.rollingBoulder = buildRollingBoulder(p);
 
         this.acorn = buildAcorn(p);
         this.fireflyJar0 = buildFireflyJar(p, false);
@@ -1532,6 +1534,27 @@ public final class SpriteBank {
             "...kkkkuwwukkkkkkkkkkuwwukkkk...",
             ".......kuuk..........kuuk.......",
             "........kk............kk........"
+        };
+        return new PixelSprite(rows, p);
+    }
+
+    private static PixelSprite buildRollingBoulder(Map<Character, Color> p) {
+        // Heavy carved Acorn-Stone Puzzle Ball (14x14) with visible golden stripe so spin reads cleanly!
+        String[] rows = {
+            "....kkkkkk....",
+            "..kkSSMMSSkk..",
+            ".kSSMMwwMMSSk.",
+            ".kSMMSSSSyMSk.",
+            "kSSMSssssySSSk",
+            "kSMsszzzzysSSk",
+            "kSsszyyzzssSSk",
+            "kSsszyyzzsssSk",
+            "kSsysssssszzSk",
+            "kSSyssssszzzSk",
+            ".kSsszzzzzzSk.",
+            ".kSzzzzzzzzSk.",
+            "..kkzzzzzzkk..",
+            "....kkkkkk...."
         };
         return new PixelSprite(rows, p);
     }

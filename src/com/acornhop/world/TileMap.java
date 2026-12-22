@@ -5,6 +5,9 @@ import com.acornhop.entity.Collectible;
 import com.acornhop.entity.Critter;
 import com.acornhop.entity.LightPole;
 import com.acornhop.entity.MovingPlatform;
+import com.acornhop.entity.PuzzleGate;
+import com.acornhop.entity.RollingBoulder;
+import com.acornhop.entity.SeesawPlatform;
 import com.acornhop.gfx.PixelSprite;
 import com.acornhop.gfx.SpriteBank;
 
@@ -57,6 +60,10 @@ public final class TileMap {
     private final List<Critter> initialCritters = new ArrayList<>();
     private final List<LightPole> initialLightPoles = new ArrayList<>();
     private final List<MovingPlatform> initialMovingPlatforms = new ArrayList<>();
+    private final List<SeesawPlatform> initialSeesaws = new ArrayList<>();
+    private final List<PuzzleGate> puzzleGates = new ArrayList<>();
+    private final List<int[]> parsedSockets = new ArrayList<>();
+    private final List<int[]> parsedGateTiles = new ArrayList<>();
 
     private final Map<Long, Double> burnTimers = new HashMap<>();
     private double animTime;
@@ -78,6 +85,49 @@ public final class TileMap {
                 char ch = c < line.length() ? line.charAt(c) : '.';
                 grid[r][c] = parseCell(ch, c, r);
             }
+        }
+        buildPuzzleGates();
+    }
+
+    private void buildPuzzleGates() {
+        if (parsedGateTiles.isEmpty()) {
+            return;
+        }
+        // Group contiguous vertical '|' tiles per column into PuzzleGate instances
+        Map<Integer, List<Integer>> byCol = new HashMap<>();
+        for (int[] gt : parsedGateTiles) {
+            byCol.computeIfAbsent(gt[0], k -> new ArrayList<>()).add(gt[1]);
+        }
+        for (Map.Entry<Integer, List<Integer>> entry : byCol.entrySet()) {
+            int gateCol = entry.getKey();
+            List<Integer> rs = entry.getValue();
+            rs.sort(Integer::compareTo);
+            int topRow = rs.get(0);
+            int span = rs.get(rs.size() - 1) - topRow + 1;
+
+            // Pair with the nearest '@' socket to the left (fallback: closest socket overall)
+            int sockCol = Math.max(1, gateCol - 2);
+            int sockRow = topRow + span - 1;
+            int bestDist = Integer.MAX_VALUE;
+            for (int[] s : parsedSockets) {
+                int dist = gateCol - s[0];
+                if (dist >= 0 && dist < bestDist) {
+                    bestDist = dist;
+                    sockCol = s[0];
+                    sockRow = s[1];
+                }
+            }
+            if (bestDist == Integer.MAX_VALUE && !parsedSockets.isEmpty()) {
+                for (int[] s : parsedSockets) {
+                    int dist = Math.abs(gateCol - s[0]);
+                    if (dist < bestDist) {
+                        bestDist = dist;
+                        sockCol = s[0];
+                        sockRow = s[1];
+                    }
+                }
+            }
+            puzzleGates.add(new PuzzleGate(gateCol, topRow, span, sockCol, sockRow));
         }
     }
 
@@ -190,6 +240,18 @@ public final class TileMap {
                 initialMovingPlatforms.add(new MovingPlatform(startX, wy, minX, maxX, 42.0, 1));
                 yield TileType.AIR;
             }
+            case '%' -> {
+                initialSeesaws.add(new SeesawPlatform(c, r));
+                yield TileType.AIR;
+            }
+            case '@' -> {
+                parsedSockets.add(new int[]{c, r});
+                yield TileType.AIR;
+            }
+            case '|' -> {
+                parsedGateTiles.add(new int[]{c, r});
+                yield TileType.AIR;
+            }
             case 'G' -> {
                 goalBounds = new Rectangle2D.Double(wx, wy - TILE_SIZE, 32, 32);
                 yield TileType.AIR;
@@ -294,7 +356,15 @@ public final class TileMap {
     }
 
     public boolean isSolidAt(int col, int row) {
-        return getTile(col, row).isSolid();
+        if (getTile(col, row).isSolid()) {
+            return true;
+        }
+        for (PuzzleGate gate : puzzleGates) {
+            if (gate.occupiesTile(col, row)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public boolean isSupportAt(int col, int row) {
@@ -438,6 +508,22 @@ public final class TileMap {
         List<MovingPlatform> copy = new ArrayList<>(initialMovingPlatforms.size());
         for (MovingPlatform mp : initialMovingPlatforms) copy.add(mp.copy());
         return copy;
+    }
+
+    public List<SeesawPlatform> createSeesaws() {
+        List<SeesawPlatform> copy = new ArrayList<>(initialSeesaws.size());
+        for (SeesawPlatform sp : initialSeesaws) copy.add(sp.copy());
+        return copy;
+    }
+
+    public List<RollingBoulder> createBoulders(List<SeesawPlatform> seesaws) {
+        List<RollingBoulder> list = new ArrayList<>(seesaws.size());
+        for (SeesawPlatform sp : seesaws) list.add(new RollingBoulder(sp));
+        return list;
+    }
+
+    public List<PuzzleGate> getPuzzleGates() {
+        return puzzleGates;
     }
 
     private static long pack(int col, int row) {

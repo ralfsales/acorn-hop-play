@@ -94,6 +94,14 @@ public final class SoundSynth {
         playNotes(new double[]{523.25, 659.25, 783.99}, 0.06, 0.17, Wave.SINE);
     }
 
+    public void playPuzzleSolved() {
+        playNotes(new double[]{523.25, 659.25, 783.99, 1046.50, 1318.51}, 0.08, 0.22, Wave.TRIANGLE);
+    }
+
+    public void playSeesawCreak() {
+        playSweep(210, 145, 0.18, 0.16, Wave.TRIANGLE);
+    }
+
     public void playMount() {
         playNotes(new double[]{440.0, 659.25}, 0.055, 0.17, Wave.TRIANGLE);
     }

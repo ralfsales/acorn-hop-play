@@ -10,6 +10,9 @@ import com.acornhop.entity.MovingPlatform;
 import com.acornhop.entity.Particle;
 import com.acornhop.entity.Player;
 import com.acornhop.entity.Projectile;
+import com.acornhop.entity.PuzzleGate;
+import com.acornhop.entity.RollingBoulder;
+import com.acornhop.entity.SeesawPlatform;
 import com.acornhop.gfx.BackgroundRenderer;
 import com.acornhop.gfx.Palette;
 import com.acornhop.gfx.SpriteBank;
@@ -66,6 +69,11 @@ public final class PlayingState implements GameState {
         new TutorialHint(121, "Freeze Water with Frog [F]",    "Shoot Pond Water [F] to freeze Ice & cross safely!")
     };
 
+    private static final TutorialHint[] LAGOON_PUZZLE_HINTS = {
+        new TutorialHint(30,  "Lagoon Puzzle: Tilt & Freeze!", "Freeze lake [Frog F], then burn right bush [Fox F]!"),
+        new TutorialHint(99,  "Puzzle #2: Clear & Freeze!",    "Smash the middle Brick, freeze both pools & tilt!")
+    };
+
     private final GameContext ctx;
     private final List<LevelData> levels = LevelLibrary.allLevels();
     private final BackgroundRenderer bg;
@@ -83,6 +91,9 @@ public final class PlayingState implements GameState {
     private List<Critter> critters = new ArrayList<>();
     private List<LightPole> lightPoles = new ArrayList<>();
     private List<MovingPlatform> movingPlatforms = new ArrayList<>();
+    private List<SeesawPlatform> seesaws = new ArrayList<>();
+    private List<RollingBoulder> boulders = new ArrayList<>();
+    private List<PuzzleGate> puzzleGates = new ArrayList<>();
     private final List<Projectile> projectiles = new ArrayList<>();
     private final List<Particle> particles = new ArrayList<>();
 
@@ -151,6 +162,9 @@ public final class PlayingState implements GameState {
         this.critters = tileMap.createCritters();
         this.lightPoles = tileMap.createLightPoles();
         this.movingPlatforms = tileMap.createMovingPlatforms();
+        this.seesaws = tileMap.createSeesaws();
+        this.boulders = tileMap.createBoulders(this.seesaws);
+        this.puzzleGates = tileMap.getPuzzleGates();
         for (LightPole pole : lightPoles) {
             pole.initHiddenState(tileMap);
         }
@@ -361,10 +375,10 @@ public final class PlayingState implements GameState {
         updateParticles(dt);
         frogAnimTime += dt;
 
-        // Progressive tutorial signposts as the heroes explore Stage 1-1 (Fox) and Stage 1-2 (Frog + Swapping)!
+        // Progressive tutorial signposts as the heroes explore Stages 1-1, 1-2, and 1-3 puzzles!
         TutorialHint[] activeHints = tileMap.getLevelData().foxTutorialOnly()
             ? FOX_TUTORIAL_HINTS
-            : (levelIndex == 1 ? FROG_TUTORIAL_HINTS : null);
+            : (levelIndex == 1 ? FROG_TUTORIAL_HINTS : (levelIndex == 2 ? LAGOON_PUZZLE_HINTS : null));
         if (activeHints != null && nextTutorialHintIndex < activeHints.length) {
             int heroCol = (int) Math.floor(player.getCenterX() / TileMap.TILE_SIZE);
             while (nextTutorialHintIndex < activeHints.length
@@ -433,6 +447,46 @@ public final class PlayingState implements GameState {
         // Update sideways-moving sky platforms first so their deltaX carries the hero cleanly!
         for (MovingPlatform mp : movingPlatforms) {
             mp.update(dt);
+        }
+
+        // Update tilting seesaws, rolling puzzle boulders, and brass puzzle gates!
+        for (SeesawPlatform sp : seesaws) {
+            if (sp.update(dt, tileMap)) {
+                ctx.sound().playSeesawCreak();
+                Particle.spawnLeaves(particles, rng, sp.getPivotX(), sp.getPivotY(), 8);
+            }
+        }
+        for (PuzzleGate gate : puzzleGates) {
+            gate.update(dt);
+        }
+        for (RollingBoulder boulder : boulders) {
+            RollingBoulder.TickEvent bev = boulder.update(dt, tileMap, puzzleGates);
+            switch (bev) {
+                case LAUNCHED -> {
+                    ctx.sound().playSlam();
+                    camera.triggerShake(1.4, 0.12);
+                    Particle.spawnDust(particles, rng, boulder.getCenterX(), boulder.getY() + boulder.getHeight(), 8);
+                }
+                case SPLASHED_IN_WATER -> {
+                    ctx.sound().playWaterSplash();
+                    Particle.spawnSparkles(particles, rng, boulder.getCenterX(), boulder.getY() + 6, Palette.WATER_SPLASH, 14);
+                    Particle.spawnSparkles(particles, rng, boulder.getCenterX(), boulder.getY() + 6, Palette.WATER_MINT, 8);
+                }
+                case RESPAWNED -> {
+                    Particle.spawnSparkles(particles, rng, boulder.getCenterX(), boulder.getCenterY(), Palette.SPARKLE_GOLD, 10);
+                }
+                case SOCKET_LOCKED -> {
+                    ctx.sound().playPuzzleSolved();
+                    camera.triggerShake(2.8, 0.20);
+                    Particle.spawnSparkles(particles, rng, boulder.getCenterX(), boulder.getCenterY(), Palette.TEXT_GOLD, 18);
+                    Particle.spawnSparkles(particles, rng, boulder.getCenterX(), boulder.getCenterY(), Palette.LEAF_EMERALD, 12);
+                    if (boulder.getLockedGate() != null) {
+                        Particle.spawnSparkles(particles, rng, boulder.getLockedGate().getCenterX(), boulder.getLockedGate().getCenterY(), Palette.TEXT_GOLD, 16);
+                    }
+                    showBanner("Puzzle Solved! Gate Opened!", "Douse the uncovered Light Pole with Frog [F]!", 2.4);
+                }
+                case NONE -> {}
+            }
         }
 
         // Update hero & react to physics / mount ability events
@@ -1219,9 +1273,18 @@ public final class PlayingState implements GameState {
         // 2. World tiles (including covering Bushes, Ice & Stone Bricks) & cozy cabin
         tileMap.render(g, ctx.sprites(), camX, camY, w, h);
 
-        // 2.5 Sideways-moving sky platforms & their dotted air rails
+        // 2.5 Sideways-moving sky platforms, tilting seesaws, brass gates & rolling boulders
         for (MovingPlatform mp : movingPlatforms) {
             mp.render(g, ctx.sprites(), camX, camY);
+        }
+        for (SeesawPlatform sp : seesaws) {
+            sp.render(g, camX, camY);
+        }
+        for (PuzzleGate gate : puzzleGates) {
+            gate.render(g, camX, camY);
+        }
+        for (RollingBoulder boulder : boulders) {
+            boulder.render(g, ctx.sprites(), camX, camY);
         }
 
         // 3. Uncovered Light Poles, collectibles, unmounted critters, projectiles, hero (+ mount), particles
