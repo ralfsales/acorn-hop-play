@@ -57,6 +57,15 @@ public final class PlayingState implements GameState {
         new TutorialHint(128, "Bramble's Cozy Cabin Ahead!",  "Walk up to meet Bramble the Frog at the Cabin!")
     };
 
+    private static final TutorialHint[] FROG_TUTORIAL_HINTS = {
+        new TutorialHint(4,   "Meet Bramble! Switch [A]",      "Press A for Frog · Use [F] Water to put out Fire!"),
+        new TutorialHint(22,  "Light Poles: Water OFF",        "Douse poles with Frog [F]! Fox [F] re-lights them!"),
+        new TutorialHint(46,  "Frog Grass [D] — Grow Bushes!", "Shoot Bushes [D] to grow taller & climb the cliff!"),
+        new TutorialHint(70,  "Team Combo: Frog [D] + Fox [F]","Wrap Bricks in Vines [D], then blast with Fire [F]!"),
+        new TutorialHint(95,  "Cool Magma with Frog [F]",      "Shoot Magma [F] to turn it into solid Obsidian!"),
+        new TutorialHint(121, "Freeze Water with Frog [F]",    "Shoot Pond Water [F] to freeze Ice & cross safely!")
+    };
+
     private final GameContext ctx;
     private final List<LevelData> levels = LevelLibrary.allLevels();
     private final BackgroundRenderer bg;
@@ -352,12 +361,15 @@ public final class PlayingState implements GameState {
         updateParticles(dt);
         frogAnimTime += dt;
 
-        // Progressive tutorial signposts as Pip explores Stage 1-1!
-        if (tileMap.getLevelData().foxTutorialOnly() && nextTutorialHintIndex < FOX_TUTORIAL_HINTS.length) {
+        // Progressive tutorial signposts as the heroes explore Stage 1-1 (Fox) and Stage 1-2 (Frog + Swapping)!
+        TutorialHint[] activeHints = tileMap.getLevelData().foxTutorialOnly()
+            ? FOX_TUTORIAL_HINTS
+            : (levelIndex == 1 ? FROG_TUTORIAL_HINTS : null);
+        if (activeHints != null && nextTutorialHintIndex < activeHints.length) {
             int heroCol = (int) Math.floor(player.getCenterX() / TileMap.TILE_SIZE);
-            while (nextTutorialHintIndex < FOX_TUTORIAL_HINTS.length
-                    && heroCol >= FOX_TUTORIAL_HINTS[nextTutorialHintIndex].triggerCol()) {
-                TutorialHint hint = FOX_TUTORIAL_HINTS[nextTutorialHintIndex++];
+            while (nextTutorialHintIndex < activeHints.length
+                    && heroCol >= activeHints[nextTutorialHintIndex].triggerCol()) {
+                TutorialHint hint = activeHints[nextTutorialHintIndex++];
                 showBanner(hint.title(), hint.subtitle(), 3.6);
             }
         }

@@ -63,30 +63,34 @@ public final class LevelLibrary {
     }
 
     private static LevelData fireflyCanopy() {
-        // 72 columns x 14 rows — 4 Light Poles:
-        //   '3' hidden in Stone Bricks (col 21), '1' hidden in canopy Bush (col 34),
-        //   'L' past Magma behind Bushes (col 51), '2' hidden in Ice (col 61)
-        //         0         1         2         3         4         5         6         7
-        //         012345678901234567890123456789012345678901234567890123456789012345678901
+        // 152 columns x 14 rows — Extended Frog & Hero-Swapping Tutorial Adventure!
+        //   Introduces switching between Pip the Fox & Bramble the Frog [A], all Frog powers,
+        //   Fox+Frog elemental combos, and the 4-Light-Pole main objective:
+        //     Zone 1 (0..20)   : Switch to Frog [A] & Extinguish Fire Arch [F]
+        //     Zone 2 (21..44)  : Douse Light Pole #1 ('L') with Water [F] (Fire re-lights!)
+        //     Zone 3 (45..67)  : Grass Vine Shot [D] — Grow Bushes to climb the 4-block cliff & wrap foes!
+        //     Zone 4 (68..94)  : Fox+Frog Combo — Grass [D] + Fire [F] through Roofed Brick Wall & Pole #2 ('3')
+        //     Zone 5 (95..120) : Solidify Magma with Water [F] -> Obsidian & Hidden Bush Pole #3 ('1')
+        //     Zone 6 (121..151): Freeze Pond Water with Water [F] -> Ice, Hidden Ice Pole #4 ('2') & Cabin!
         String[] rows = {
-            "........................................................................",
-            ".......A.T.A..................................A.A.T.....................",
-            "......=======................................=======....................",
-            "...................F.....................................F..............",
-            ".................=====.................................=====............",
-            "..........A.T...................V.1.V.......A.A.......===...............",
-            ".........=====..........A.A....=======.....=====.....I.2.I..............",
-            "....T........E.........=====......F.................=======....A.A......",
-            "...===.........A.A.............===......===....................=====....",
-            "..............=====....................SSS........R.....................",
-            "..P..A..R..A..SSS..S.3.S..===..A..T..V.DDD...===.V.L.V..X..I...V..G.....",
-            "############..DDD..#####...######..###.DDD.KKKKK.#####.###.##..#########",
-            "DDDDDDDDDDDD..DDD..DDDDD...DDDDDD..DDD.DDD.KKKKK.DDDDD.DDD.DD..DDDDDDDDD",
-            "DDDDDDDDDDDD..DDD..DDDDD...DDDDDD..DDD.DDD.KKKKK.DDDDD.DDD.DD..DDDDDDDDD"
+            "........................................................................................................................................................",
+            "........................................................................................................................................................",
+            "........................................................................................................................................................",
+            "........................................................................................................................................................",
+            "................................................................................................................F.......................................",
+            "................................A.F.A..........................................................................===......................................",
+            "................................=====........................A.T.A.................................................E.......................F............",
+            "..........................................................##########.........SSSSSSS......................................................===...........",
+            "..........SSSS...............===..........................DDDDDDDDDD..........S.S.S............................T........................................",
+            "...........SS...........===.....................A.A.......DDDDDDDDDD..........S.S.S....................A.A......................A.A.....................",
+            "..P..A.....XX........R.....L......................N...V.V.DDDDDDDDDD....B.....S.3.S.......R....................V.1.V......................I2I..A..G.....",
+            "##########################################################DDDDDDDDDD#################################KKKKKKK##################~~~~~~~###################",
+            "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDKKKKKKKDDDDDDDDDDDDDDDDDD~~~~~~~DDDDDDDDDDDDDDDDDDD",
+            "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDKKKKKKKDDDDDDDDDDDDDDDDDD~~~~~~~DDDDDDDDDDDDDDDDDDD"
         };
         return new LevelData(
             "1-2  Firefly Canopy",
-            "Break glowing Bricks, Bushes & Ice to uncover all 4 Light Poles!",
+            "Switch [A] & master Frog's Water & Grass powers!",
             LevelData.Theme.TWILIGHT,
             rows
         );
