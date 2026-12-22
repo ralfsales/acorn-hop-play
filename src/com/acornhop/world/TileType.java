@@ -17,7 +17,8 @@ public enum TileType {
     FIRE_HAZARD(false, false, false, true),
     MAGMA(false, false, false, true),
     OBSIDIAN(true, false, false, false),
-    VINED_OBSIDIAN(true, false, false, false);
+    VINED_OBSIDIAN(true, false, false, false),
+    IRON(true, false, false, false);
 
     private final boolean solid;
     private final boolean oneWay;

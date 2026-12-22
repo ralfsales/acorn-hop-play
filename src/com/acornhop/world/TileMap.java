@@ -98,9 +98,11 @@ public final class TileMap {
         for (int[] gt : parsedGateTiles) {
             byCol.computeIfAbsent(gt[0], k -> new ArrayList<>()).add(gt[1]);
         }
-        for (Map.Entry<Integer, List<Integer>> entry : byCol.entrySet()) {
-            int gateCol = entry.getKey();
-            List<Integer> rs = entry.getValue();
+        List<Integer> sortedGateCols = new ArrayList<>(byCol.keySet());
+        sortedGateCols.sort(Integer::compareTo);
+        java.util.Set<Long> drawnSockets = new java.util.HashSet<>();
+        for (int gateCol : sortedGateCols) {
+            List<Integer> rs = byCol.get(gateCol);
             rs.sort(Integer::compareTo);
             int topRow = rs.get(0);
             int span = rs.get(rs.size() - 1) - topRow + 1;
@@ -127,7 +129,8 @@ public final class TileMap {
                     }
                 }
             }
-            puzzleGates.add(new PuzzleGate(gateCol, topRow, span, sockCol, sockRow));
+            boolean drawSocket = drawnSockets.add(pack(sockCol, sockRow));
+            puzzleGates.add(new PuzzleGate(gateCol, topRow, span, sockCol, sockRow, drawSocket));
         }
     }
 
@@ -138,6 +141,7 @@ public final class TileMap {
             case '#' -> TileType.GRASS;
             case 'D' -> TileType.DIRT;
             case 'S' -> TileType.STONE;
+            case 'H' -> TileType.IRON;
             case '=' -> TileType.MOSSY_LOG;
             case '~' -> TileType.WATER;
             case 'I' -> TileType.ICE;
@@ -469,6 +473,7 @@ public final class TileMap {
                     case MAGMA -> slowAnim ? sprites.tileMagma1 : sprites.tileMagma0;
                     case OBSIDIAN -> sprites.tileObsidian;
                     case VINED_OBSIDIAN -> sprites.tileVinedObsidian;
+                    case IRON -> sprites.tileIron;
                     case AIR -> null;
                 };
                 if (sprite != null) {

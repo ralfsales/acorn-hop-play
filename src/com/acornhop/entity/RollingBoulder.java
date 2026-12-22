@@ -173,10 +173,14 @@ public final class RollingBoulder extends Entity {
 
         rotation += (x - prevX) / 7.0;
 
-        // 4. Check weighted Floor Sockets on PuzzleGates!
+        // 4. Check weighted Floor Sockets on PuzzleGates (opens ALL iron bar gates paired to this socket!)
         for (PuzzleGate gate : gates) {
             if (!gate.isOpen() && getBounds().intersects(gate.getSocketBounds())) {
-                gate.unlock();
+                for (PuzzleGate linked : gates) {
+                    if (linked.sharesSocketWith(gate)) {
+                        linked.unlock();
+                    }
+                }
                 this.lockedGate = gate;
                 this.state = State.LOCKED;
                 this.x = gate.getSocketCenterX() - width * 0.5;

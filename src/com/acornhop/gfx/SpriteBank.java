@@ -64,6 +64,7 @@ public final class SpriteBank {
     public final PixelSprite tileMagma1;
     public final PixelSprite tileObsidian;
     public final PixelSprite tileVinedObsidian;
+    public final PixelSprite tileIron;
     public final PixelSprite movingPlatform;
     public final PixelSprite rollingBoulder;
 
@@ -133,6 +134,7 @@ public final class SpriteBank {
         this.tileMagma1 = buildMagmaTile(p, true);
         this.tileObsidian = buildObsidianTile(p);
         this.tileVinedObsidian = buildVinedObsidianTile(p);
+        this.tileIron = buildIronTile(p);
         this.movingPlatform = buildMovingPlatform(p);
         this.rollingBoulder = buildRollingBoulder(p);
 
@@ -1520,6 +1522,29 @@ public final class SpriteBank {
             "..kkk.."
         };
         return new PixelSprite(lit ? on : off, p);
+    }
+
+    private static PixelSprite buildIronTile(Map<Character, Color> p) {
+        // Indestructible riveted heavy iron vault block (cannot be slammed, burned, or vined!)
+        String[] rows = {
+            "kkkkkkkkkkkkkkkk",
+            "kMMSSSSSSSSSSMMk",
+            "kMkSssssssssSkMk",
+            "kMSSSSSSSSSSSSMk",
+            "kSssZZZZZZZZssSk",
+            "kSsZzzzzzzzzZsSk",
+            "kSsZzSSssSSzZsSk",
+            "kSsZzSzzzzSzZsSk",
+            "kSsZzSzzzzSzZsSk",
+            "kSsZzSSssSSzZsSk",
+            "kSsZzzzzzzzzZsSk",
+            "kSssZZZZZZZZssSk",
+            "kMzzzzzzzzzzzzMk",
+            "kMkzzzzzzzzzzkMk",
+            "kZZZZZZZZZZZZZZk",
+            "kkkkkkkkkkkkkkkk"
+        };
+        return new PixelSprite(rows, p);
     }
 
     private static PixelSprite buildMovingPlatform(Map<Character, Color> p) {
