@@ -23,7 +23,8 @@ public final class LevelLibrary {
             skywardShoals(),
             skyIslands(),
             windwardIsles(),
-            starlitStratosphere()
+            starlitStratosphere(),
+            clockworkCitadel()
         );
     }
 
@@ -332,6 +333,40 @@ public final class LevelLibrary {
             "Climb above the clouds to the starry sky summit!",
             LevelData.Theme.HIGH_SKY,
             rows
+        );
+    }
+
+    private static LevelData clockworkCitadel() {
+        // 34 columns x 14 rows — World-1 Boss Arena: The Clockwork Queen!
+        //   Approach (cols 0..6): Spawn 'P', Acorns & Taming Crystal 'T'
+        //   Grand Arena (cols 7..25): Elevated mossy perches (row 9 & row 7), side bushes 'V',
+        //     and the Clockwork Queen ('C') with cycling FIRE -> WATER -> GRASS shields!
+        //   Victory Vault (cols 26..33): Sealed by Iron-Bar Gate '|' until the Queen is defeated!
+        //         0         1         2         3
+        //         0123456789012345678901234567890123
+        String[] rows = {
+            "..................................",
+            "..................................",
+            "..................................",
+            "..................................",
+            "..................................",
+            "..................................",
+            "..................................",
+            "...............===.C......HHHHHHHH",
+            "..........................|......H",
+            "..........===.......===...|......H",
+            "..P.ATA.V...............V.|.F.G..H",
+            "########H#####HHH#####H###HHHHHHHH",
+            "DDDDDDDDHDDDDDHHHDDDDDHDDDHHHHHHHH",
+            "DDDDDDDDHDDDDDHHHDDDDDHDDDHHHHHHHH"
+        };
+        return new LevelData(
+            "1-10 Clockwork Queen",
+            "Break her elemental shields & defeat the Queen!",
+            LevelData.Theme.HIGH_SKY,
+            rows,
+            false,
+            true
         );
     }
 }

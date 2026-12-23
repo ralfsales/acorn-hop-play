@@ -29,10 +29,15 @@ public record LevelData(
     String subtitle,
     Theme theme,
     String[] rows,
-    boolean foxTutorialOnly
+    boolean foxTutorialOnly,
+    boolean bossStage
 ) {
     public LevelData(String name, String subtitle, Theme theme, String[] rows) {
-        this(name, subtitle, theme, rows, false);
+        this(name, subtitle, theme, rows, false, false);
+    }
+
+    public LevelData(String name, String subtitle, Theme theme, String[] rows, boolean foxTutorialOnly) {
+        this(name, subtitle, theme, rows, foxTutorialOnly, false);
     }
 
     public enum Theme {

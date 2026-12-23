@@ -1,6 +1,7 @@
 package com.acornhop.world;
 
 import com.acornhop.core.ElementType;
+import com.acornhop.entity.ClockworkQueen;
 import com.acornhop.entity.Collectible;
 import com.acornhop.entity.Critter;
 import com.acornhop.entity.LightPole;
@@ -63,6 +64,8 @@ public final class TileMap {
     private final List<SeesawPlatform> initialSeesaws = new ArrayList<>();
     private final List<PuzzleGate> puzzleGates = new ArrayList<>();
     private final List<int[]> parsedGateTiles = new ArrayList<>();
+    private int bossSpawnCol = -1;
+    private int bossSpawnRow = -1;
 
     private final Map<Long, Double> burnTimers = new HashMap<>();
     private double animTime;
@@ -230,6 +233,11 @@ public final class TileMap {
             }
             case '|' -> {
                 parsedGateTiles.add(new int[]{c, r});
+                yield TileType.AIR;
+            }
+            case 'C' -> {
+                bossSpawnCol = c;
+                bossSpawnRow = r;
                 yield TileType.AIR;
             }
             case 'G' -> {
@@ -540,6 +548,33 @@ public final class TileMap {
 
     public List<PuzzleGate> getPuzzleGates() {
         return puzzleGates;
+    }
+
+    public ClockworkQueen createBoss() {
+        if (bossSpawnCol < 0 || bossSpawnRow < 0) {
+            return null;
+        }
+        double arenaMaxX = (cols - 1) * TILE_SIZE;
+        for (PuzzleGate gate : puzzleGates) {
+            if (gate.getGateCol() > bossSpawnCol) {
+                arenaMaxX = Math.min(arenaMaxX, gate.getGateCol() * TILE_SIZE);
+            }
+        }
+        double arenaMinX = Math.max(0, (bossSpawnCol - 12) * TILE_SIZE);
+        int floorRow = rows - 2;
+        for (int r = bossSpawnRow; r < rows; r++) {
+            if (grid[r][bossSpawnCol].isSolid()) {
+                floorRow = r;
+                break;
+            }
+        }
+        return new ClockworkQueen(
+            bossSpawnCol * TILE_SIZE,
+            bossSpawnRow * TILE_SIZE,
+            arenaMinX,
+            arenaMaxX,
+            floorRow * TILE_SIZE
+        );
     }
 
     private static long pack(int col, int row) {
