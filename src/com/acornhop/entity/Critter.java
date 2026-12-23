@@ -81,6 +81,7 @@ public final class Critter extends Entity {
     private double hurtFlashTimer;
     private boolean tamed;
     private boolean mounted;
+    private boolean parkedOnPlate;
     private int tameProgress;
     private double tameFlashTimer;
     private double vineTrapTimer;
@@ -137,9 +138,24 @@ public final class Critter extends Entity {
     public double getStaminaRatio() { return Math.max(0.0, Math.min(1.0, stamina / MAX_MOUNT_STAMINA)); }
     public boolean isTamed() { return tamed; }
     public boolean isMounted() { return mounted; }
+    public boolean isParkedOnPlate() { return parkedOnPlate; }
+
+    public void parkOnPlate(double plateCenterX, double plateTopY) {
+        this.parkedOnPlate = true;
+        this.x = plateCenterX - width * 0.5;
+        this.y = plateTopY - height + 1;
+        this.vx = 0;
+        this.vy = 0;
+        this.pendingTarget = null;
+    }
+
+    public void unpark() {
+        this.parkedOnPlate = false;
+    }
 
     /** Snaps a tamed ally cleanly next to or beneath the hero when switching allies with [W]. */
     public void teleportNear(double targetX, double targetY) {
+        this.parkedOnPlate = false;
         this.x = targetX;
         this.y = targetY;
         this.vx = 0;
@@ -149,6 +165,9 @@ public final class Critter extends Entity {
     }
     public void setMounted(boolean mounted) {
         this.mounted = mounted;
+        if (mounted) {
+            this.parkedOnPlate = false;
+        }
         this.vx = 0;
         this.vy = 0;
     }
@@ -340,6 +359,11 @@ public final class Critter extends Entity {
                 if (stamina > 1.4) {
                     lowStaminaWarned = false;
                 }
+            }
+            if (parkedOnPlate) {
+                vx = 0;
+                vy = 0;
+                return;
             }
             Critter battleTarget = resolveDelayedBattleTarget(dt, allCritters);
             if (variant == Variant.FLYER) {

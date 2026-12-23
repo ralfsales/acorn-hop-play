@@ -7,11 +7,13 @@ import com.acornhop.entity.Critter;
 import com.acornhop.entity.LightPole;
 import com.acornhop.entity.MovingPlatform;
 import com.acornhop.entity.PuzzleGate;
+import com.acornhop.entity.PuzzleSwitch;
 import com.acornhop.entity.RollingBoulder;
 import com.acornhop.entity.SeesawPlatform;
 import com.acornhop.gfx.PixelSprite;
 import com.acornhop.gfx.SpriteBank;
 
+import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.geom.Point2D;
 import java.awt.geom.Rectangle2D;
@@ -62,6 +64,8 @@ public final class TileMap {
     private final List<LightPole> initialLightPoles = new ArrayList<>();
     private final List<MovingPlatform> initialMovingPlatforms = new ArrayList<>();
     private final List<SeesawPlatform> initialSeesaws = new ArrayList<>();
+    private final List<int[]> initialIceBoulders = new ArrayList<>();
+    private final List<PuzzleSwitch> initialSwitches = new ArrayList<>();
     private final List<PuzzleGate> puzzleGates = new ArrayList<>();
     private final List<int[]> parsedGateTiles = new ArrayList<>();
     private int bossSpawnCol = -1;
@@ -89,6 +93,25 @@ public final class TileMap {
             }
         }
         buildPuzzleGates();
+        linkPuzzleSwitchesToVaults();
+    }
+
+    private void linkPuzzleSwitchesToVaults() {
+        if (initialSwitches.isEmpty() || puzzleGates.isEmpty()) {
+            return;
+        }
+        for (PuzzleSwitch sw : initialSwitches) {
+            int bestGroup = 0;
+            int bestDist = Integer.MAX_VALUE;
+            for (PuzzleGate gate : puzzleGates) {
+                int dist = Math.abs(gate.getGateCol() - sw.getTileCol());
+                if (dist < bestDist) {
+                    bestDist = dist;
+                    bestGroup = gate.getVaultGroupId();
+                }
+            }
+            sw.setVaultGroupId(bestGroup);
+        }
     }
 
     private void buildPuzzleGates() {
@@ -125,6 +148,8 @@ public final class TileMap {
             case 'D' -> TileType.DIRT;
             case 'S' -> TileType.STONE;
             case 'H' -> TileType.IRON;
+            case '+' -> TileType.IRON_GRATE;
+            case 'v' -> TileType.WIND_DOWN;
             case '=' -> TileType.MOSSY_LOG;
             case '~' -> TileType.WATER;
             case 'I' -> TileType.ICE;
@@ -229,6 +254,26 @@ public final class TileMap {
             }
             case '%' -> {
                 initialSeesaws.add(new SeesawPlatform(c, r));
+                yield TileType.AIR;
+            }
+            case 'O' -> {
+                initialIceBoulders.add(new int[]{c, r});
+                yield TileType.AIR;
+            }
+            case '!' -> {
+                initialSwitches.add(new PuzzleSwitch(c, r, PuzzleSwitch.Kind.FIRE_BRAZIER, 0));
+                yield TileType.AIR;
+            }
+            case '$' -> {
+                initialSwitches.add(new PuzzleSwitch(c, r, PuzzleSwitch.Kind.CRYO_CRYSTAL, 0));
+                yield TileType.AIR;
+            }
+            case '^' -> {
+                initialSwitches.add(new PuzzleSwitch(c, r, PuzzleSwitch.Kind.SPROUT_PEDESTAL, 0));
+                yield TileType.AIR;
+            }
+            case '_' -> {
+                initialSwitches.add(new PuzzleSwitch(c, r, PuzzleSwitch.Kind.PRESSURE_PLATE, 0));
                 yield TileType.AIR;
             }
             case '|' -> {
@@ -378,6 +423,12 @@ public final class TileMap {
         return grid[row][col];
     }
 
+    public void restoreIceTile(int col, int row) {
+        if (col >= 0 && col < cols && row >= 0 && row < rows) {
+            grid[row][col] = TileType.ICE;
+        }
+    }
+
     public boolean isSolidAt(int col, int row) {
         if (getTile(col, row).isSolid()) {
             return true;
@@ -388,6 +439,23 @@ public final class TileMap {
             }
         }
         return false;
+    }
+
+    /** Iron Grates ('+') let hero elemental shots pass right through while staying solid to movement! */
+    public boolean blocksProjectileAt(int col, int row) {
+        if (getTile(col, row).blocksProjectiles()) {
+            return true;
+        }
+        for (PuzzleGate gate : puzzleGates) {
+            if (gate.occupiesTile(col, row)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public boolean isWindDownAt(int col, int row) {
+        return getTile(col, row).isWindDown();
     }
 
     public boolean isSupportAt(int col, int row) {
@@ -493,10 +561,13 @@ public final class TileMap {
                     case OBSIDIAN -> sprites.tileObsidian;
                     case VINED_OBSIDIAN -> sprites.tileVinedObsidian;
                     case IRON -> sprites.tileIron;
-                    case AIR -> null;
+                    case IRON_GRATE -> sprites.tileIronGrate;
+                    case WIND_DOWN, AIR -> null;
                 };
                 if (sprite != null) {
                     g.drawImage(sprite.image(), c * TILE_SIZE - camX, r * TILE_SIZE - camY, null);
+                } else if (tile == TileType.WIND_DOWN) {
+                    renderWindDownTile(g, c * TILE_SIZE - camX, r * TILE_SIZE - camY, c);
                 }
             }
         }
@@ -540,9 +611,30 @@ public final class TileMap {
         return copy;
     }
 
+    private void renderWindDownTile(Graphics2D g, int sx, int sy, int col) {
+        g.setColor(new Color(175, 240, 255, 34));
+        g.fillRect(sx, sy, TILE_SIZE, TILE_SIZE);
+        int offset = (int) ((animTime * 48.0 + col * 5) % TILE_SIZE);
+        g.setColor(new Color(225, 252, 255, 160));
+        g.fillRect(sx + 3, sy + offset, 1, Math.min(6, TILE_SIZE - offset));
+        g.fillRect(sx + 11, sy + ((offset + 8) % TILE_SIZE), 1, Math.min(6, TILE_SIZE - ((offset + 8) % TILE_SIZE)));
+        // Tiny downward chevron indicator so players immediately read "Down-Draft!"
+        int cy = sy + ((offset + 4) % 12);
+        g.setColor(new Color(145, 232, 255, 190));
+        g.drawLine(sx + 6, cy, sx + 8, cy + 2);
+        g.drawLine(sx + 10, cy, sx + 8, cy + 2);
+    }
+
     public List<RollingBoulder> createBoulders(List<SeesawPlatform> seesaws) {
-        List<RollingBoulder> list = new ArrayList<>(seesaws.size());
+        List<RollingBoulder> list = new ArrayList<>(seesaws.size() + initialIceBoulders.size());
         for (SeesawPlatform sp : seesaws) list.add(new RollingBoulder(sp));
+        for (int[] ib : initialIceBoulders) list.add(new RollingBoulder(ib[0], ib[1]));
+        return list;
+    }
+
+    public List<PuzzleSwitch> createSwitches() {
+        List<PuzzleSwitch> list = new ArrayList<>(initialSwitches.size());
+        for (PuzzleSwitch sw : initialSwitches) list.add(sw.copy());
         return list;
     }
 

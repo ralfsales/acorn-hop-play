@@ -41,7 +41,10 @@ public final class RollingBoulder extends Entity {
     private static final double RESPAWN_DELAY = 1.25;
 
     private final SeesawPlatform homeSeesaw;
+    private final int iceHomeCol;
+    private final int iceHomeRow;
     private final double startX;
+    private final double startY;
 
     private State state = State.PERCHED;
     private double vx;
@@ -56,8 +59,23 @@ public final class RollingBoulder extends Entity {
     public RollingBoulder(SeesawPlatform homeSeesaw) {
         super(homeSeesaw.getPivotX() - 7.0, homeSeesaw.getSurfaceYAt(homeSeesaw.getPivotX()) - 14.0, 14, 14);
         this.homeSeesaw = homeSeesaw;
+        this.iceHomeCol = -1;
+        this.iceHomeRow = -1;
         this.startX = this.x;
+        this.startY = this.y;
     }
+
+    /** Creates a multi-stage Ice-Drop boulder perched on top of an Ice Block at (col, row + 1). */
+    public RollingBoulder(int col, int row) {
+        super(col * TileMap.TILE_SIZE + 1.0, row * TileMap.TILE_SIZE + 2.0, 14, 14);
+        this.homeSeesaw = null;
+        this.iceHomeCol = col;
+        this.iceHomeRow = row;
+        this.startX = this.x;
+        this.startY = this.y;
+    }
+
+    public boolean isIceDropBoulder() { return homeSeesaw == null && iceHomeCol >= 0; }
 
     public State getState() { return state; }
     public PuzzleGate getSlammedGate() { return slammedGate; }
@@ -73,8 +91,12 @@ public final class RollingBoulder extends Entity {
         if (state == State.SPLASHED) {
             respawnTimer -= dt;
             if (respawnTimer <= 0) {
-                // Reset BOTH the platform (+ bushes!) AND the ball back to original level resting state!
-                homeSeesaw.resetToLevel(map);
+                // Reset BOTH the platform (+ bushes!) OR home Ice Block AND the ball back to resting state!
+                if (homeSeesaw != null) {
+                    homeSeesaw.resetToLevel(map);
+                } else if (iceHomeCol >= 0) {
+                    map.restoreIceTile(iceHomeCol, iceHomeRow + 1);
+                }
                 resetToSeesaw();
                 return TickEvent.RESPAWNED;
             }
@@ -82,22 +104,38 @@ public final class RollingBoulder extends Entity {
         }
 
         if (state == State.PERCHED) {
-            x = startX;
-            y = homeSeesaw.getSurfaceYAt(getCenterX()) - height;
-            vx = 0;
-            vy = 0;
-            if (homeSeesaw.isTiltedRight()) {
-                state = State.ROLLING;
-                vx = LAUNCH_SPEED;
-                stuckTimer = 0;
-                launchedWrongSide = false;
-                return TickEvent.LAUNCHED;
-            } else if (homeSeesaw.isTiltedLeft()) {
-                state = State.ROLLING;
-                vx = -LAUNCH_SPEED;
-                stuckTimer = 0;
-                launchedWrongSide = true;
-                return TickEvent.LAUNCHED;
+            if (homeSeesaw != null) {
+                x = startX;
+                y = homeSeesaw.getSurfaceYAt(getCenterX()) - height;
+                vx = 0;
+                vy = 0;
+                if (homeSeesaw.isTiltedRight()) {
+                    state = State.ROLLING;
+                    vx = LAUNCH_SPEED;
+                    stuckTimer = 0;
+                    launchedWrongSide = false;
+                    return TickEvent.LAUNCHED;
+                } else if (homeSeesaw.isTiltedLeft()) {
+                    state = State.ROLLING;
+                    vx = -LAUNCH_SPEED;
+                    stuckTimer = 0;
+                    launchedWrongSide = true;
+                    return TickEvent.LAUNCHED;
+                }
+            } else if (iceHomeCol >= 0) {
+                x = startX;
+                y = startY;
+                vx = 0;
+                vy = 0;
+                // Drops cleanly the moment the supporting Ice Block below is melted/evaporated!
+                if (!map.isSolidAt(iceHomeCol, iceHomeRow + 1)) {
+                    state = State.ROLLING;
+                    vx = 0;
+                    vy = 18.0;
+                    stuckTimer = 0;
+                    launchedWrongSide = false;
+                    return TickEvent.LAUNCHED;
+                }
             }
             return TickEvent.NONE;
         }
@@ -105,7 +143,7 @@ public final class RollingBoulder extends Entity {
         // state == ROLLING
         // 1. Follow home seesaw surface while still on the plank
         boolean onSeesaw = false;
-        if (homeSeesaw.spansX(getCenterX())) {
+        if (homeSeesaw != null && homeSeesaw.spansX(getCenterX())) {
             double surfY = homeSeesaw.getSurfaceYAt(getCenterX());
             if (y + height <= surfY + 6.0 && y + height >= surfY - 8.0 && vy >= -10.0) {
                 y = surfY - height;
@@ -181,6 +219,12 @@ public final class RollingBoulder extends Entity {
             if (under.isSolid() || under.isOneWay()) {
                 y = footRow * TileMap.TILE_SIZE - height;
                 vy = 0;
+                // Ice-Drop boulder launches smoothly rightward upon touching the lower track!
+                if (isIceDropBoulder() && Math.abs(vx) < 10.0) {
+                    int rightCheckCol = (int) Math.floor((x + width + 4) / TileMap.TILE_SIZE);
+                    int midRow = (int) Math.floor(getCenterY() / TileMap.TILE_SIZE);
+                    vx = map.isSolidAt(rightCheckCol, midRow) ? -LAUNCH_SPEED : LAUNCH_SPEED;
+                }
                 double dir = vx >= 0 ? 1.0 : -1.0;
                 if (Math.abs(vx) > 6.0) {
                     if (under == TileType.ICE) {
@@ -198,12 +242,12 @@ public final class RollingBoulder extends Entity {
         rotation += deltaX / 7.0;
 
         // 4. Rolled off the wrong (left) side, blocked by a brick wall, or fell out -> reset ball & seesaw!
-        if (launchedWrongSide && getCenterX() < homeSeesaw.getPivotX() - 62.0) {
+        if (homeSeesaw != null && launchedWrongSide && getCenterX() < homeSeesaw.getPivotX() - 62.0) {
             state = State.SPLASHED;
             respawnTimer = 0.50;
             return TickEvent.NONE;
         }
-        if (hitWall || Math.abs(vx) < 12.0) {
+        if (hitWall || (Math.abs(vx) < 12.0 && Math.abs(vy) < 12.0)) {
             stuckTimer += dt;
         } else {
             stuckTimer = 0;
@@ -220,7 +264,7 @@ public final class RollingBoulder extends Entity {
     private void resetToSeesaw() {
         this.state = State.PERCHED;
         this.x = startX;
-        this.y = homeSeesaw.getSurfaceYAt(getCenterX()) - height;
+        this.y = (homeSeesaw != null) ? (homeSeesaw.getSurfaceYAt(getCenterX()) - height) : startY;
         this.vx = 0;
         this.vy = 0;
         this.deltaX = 0;
