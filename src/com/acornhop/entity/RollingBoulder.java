@@ -83,6 +83,10 @@ public final class RollingBoulder extends Entity {
     public boolean isTangible() { return state == State.PERCHED || state == State.ROLLING; }
 
     public TickEvent update(double dt, TileMap map, List<PuzzleGate> gates) {
+        return update(dt, map, gates, List.of());
+    }
+
+    public TickEvent update(double dt, TileMap map, List<PuzzleGate> gates, List<PuzzleSwitch> switches) {
         deltaX = 0;
         if (state == State.SOLVED) {
             return TickEvent.NONE;
@@ -238,10 +242,31 @@ public final class RollingBoulder extends Entity {
             }
         }
 
+        // 3.5 Emergent combo: if a rolling/dropped boulder lands onto a Weight Plate ('_'),
+        // settle cleanly right on top of the plate to hold it down instead of timing out!
+        boolean holdingPlate = false;
+        for (PuzzleSwitch sw : switches) {
+            if (sw.getKind() == PuzzleSwitch.Kind.PRESSURE_PLATE && !sw.isLockedSolved()) {
+                Rectangle2D.Double plateArea = new Rectangle2D.Double(sw.getX() - 3, sw.getY() - 10, sw.getWidth() + 6, sw.getHeight() + 12);
+                if (getBounds().intersects(plateArea)) {
+                    x = sw.getCenterX() - width * 0.5;
+                    y = sw.getY() - height + 3;
+                    vx = 0;
+                    vy = 0;
+                    stuckTimer = 0;
+                    holdingPlate = true;
+                    break;
+                }
+            }
+        }
+
         deltaX = x - prevX;
         rotation += deltaX / 7.0;
 
         // 4. Rolled off the wrong (left) side, blocked by a brick wall, or fell out -> reset ball & seesaw!
+        if (holdingPlate) {
+            return TickEvent.NONE;
+        }
         if (homeSeesaw != null && launchedWrongSide && getCenterX() < homeSeesaw.getPivotX() - 62.0) {
             state = State.SPLASHED;
             respawnTimer = 0.50;

@@ -83,6 +83,11 @@ public final class PlayingState implements GameState {
         new TutorialHint(112, "Ice-Drop Chain Puzzle!",        "Freeze pools, break Brick, melt Ice [Fox F]!")
     };
 
+    private static final TutorialHint[] ATOLL_PUZZLE_HINTS = {
+        new TutorialHint(17,  "New: Steam Boilers!",           "Heat Boiler w/ Fox [F], then splash Frog [F]!"),
+        new TutorialHint(87,  "Ice-Drop onto Weight Plate!",   "Melt Ice through Grate to hold Plate 1 down!")
+    };
+
     private final GameContext ctx;
     private final List<LevelData> levels = LevelLibrary.allLevels();
     private final BackgroundRenderer bg;
@@ -400,12 +405,13 @@ public final class PlayingState implements GameState {
         updateParticles(dt);
         frogAnimTime += dt;
 
-        // Progressive tutorial signposts as the heroes explore Stages 1-1, 1-2, 1-3 & 1-4 puzzles!
+        // Progressive tutorial signposts as the heroes explore Stages 1-1 through 1-5 puzzles!
         TutorialHint[] activeHints = tileMap.getLevelData().foxTutorialOnly()
             ? FOX_TUTORIAL_HINTS
             : (levelIndex == 1 ? FROG_TUTORIAL_HINTS
                 : (levelIndex == 2 ? LAGOON_PUZZLE_HINTS
-                    : (levelIndex == 3 ? DRIFTWOOD_PUZZLE_HINTS : null)));
+                    : (levelIndex == 3 ? DRIFTWOOD_PUZZLE_HINTS
+                        : (levelIndex == 4 ? ATOLL_PUZZLE_HINTS : null))));
         if (activeHints != null && nextTutorialHintIndex < activeHints.length) {
             int heroCol = (int) Math.floor(player.getCenterX() / TileMap.TILE_SIZE);
             while (nextTutorialHintIndex < activeHints.length
@@ -494,7 +500,7 @@ public final class PlayingState implements GameState {
         }
         evaluateSwitchVaults();
         for (RollingBoulder boulder : boulders) {
-            RollingBoulder.TickEvent bev = boulder.update(dt, tileMap, puzzleGates);
+            RollingBoulder.TickEvent bev = boulder.update(dt, tileMap, puzzleGates, puzzleSwitches);
             switch (bev) {
                 case LAUNCHED -> {
                     ctx.sound().playSlam();
@@ -1404,11 +1410,22 @@ public final class PlayingState implements GameState {
                         break;
                     }
                     boolean newly = sw.tryActivateByElement(proj.getElement());
-                    if (sw.isActivated() && proj.getElement() == sw.getKind().requiredElement()) {
-                        switch (proj.getElement()) {
-                            case FIRE -> ctx.sound().playFireball();
-                            case WATER -> ctx.sound().playFreeze();
-                            case GRASS -> ctx.sound().playVineWrap();
+                    if (sw.getKind() == PuzzleSwitch.Kind.STEAM_BOILER && sw.isPreheated()) {
+                        ctx.sound().playFireball();
+                        Particle.spawnSparkles(particles, rng, sw.getCenterX(), sw.getCenterY(), Palette.FIRE_ORANGE, 14);
+                        if (newly) {
+                            showBanner("Steam Boiler Heated!", "Switch to Frog [A] & splash Water [F] for Steam!", 2.2);
+                        }
+                    } else if (sw.isActivated() && proj.getElement() == sw.getKind().requiredElement()) {
+                        if (sw.getKind() == PuzzleSwitch.Kind.STEAM_BOILER) {
+                            ctx.sound().playSteam();
+                            Particle.spawnSparkles(particles, rng, sw.getCenterX(), sw.getCenterY(), Palette.STEAM, 16);
+                        } else {
+                            switch (proj.getElement()) {
+                                case FIRE -> ctx.sound().playFireball();
+                                case WATER -> ctx.sound().playFreeze();
+                                case GRASS -> ctx.sound().playVineWrap();
+                            }
                         }
                         Particle.spawnSparkles(particles, rng, sw.getCenterX(), sw.getCenterY(), proj.getElement().particleColor(), 14);
                         if (newly) {

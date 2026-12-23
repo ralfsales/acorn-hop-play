@@ -272,6 +272,10 @@ public final class TileMap {
                 initialSwitches.add(new PuzzleSwitch(c, r, PuzzleSwitch.Kind.SPROUT_PEDESTAL, 0));
                 yield TileType.AIR;
             }
+            case '@' -> {
+                initialSwitches.add(new PuzzleSwitch(c, r, PuzzleSwitch.Kind.STEAM_BOILER, 0));
+                yield TileType.AIR;
+            }
             case '_' -> {
                 initialSwitches.add(new PuzzleSwitch(c, r, PuzzleSwitch.Kind.PRESSURE_PLATE, 0));
                 yield TileType.AIR;

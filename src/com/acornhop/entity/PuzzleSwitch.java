@@ -26,6 +26,7 @@ public final class PuzzleSwitch extends Entity {
         FIRE_BRAZIER(ElementType.FIRE, "Fire Brazier", "Light with Fox Fire [F]!"),
         CRYO_CRYSTAL(ElementType.WATER, "Cryo Crystal", "Freeze with Frog Water [F]!"),
         SPROUT_PEDESTAL(ElementType.GRASS, "Sprout Pedestal", "Bloom with Frog Grass [D]!"),
+        STEAM_BOILER(ElementType.WATER, "Steam Boiler", "Heat w/ Fox Fire [F], then splash Frog Water [F]!"),
         PRESSURE_PLATE(null, "Weight Plate", "Stand on it or park an Ally with [W]!");
 
         private final ElementType requiredElement;
@@ -43,7 +44,8 @@ public final class PuzzleSwitch extends Entity {
         public String hint() { return hint; }
     }
 
-    public static final double ELEMENTAL_HOLD_SECONDS = 8.0;
+    public static final double ELEMENTAL_HOLD_SECONDS = 9.0;
+    public static final double BOILER_PREHEAT_SECONDS = 9.0;
     private static final double PLATE_GRACE_SECONDS = 0.35;
 
     private final Kind kind;
@@ -52,8 +54,10 @@ public final class PuzzleSwitch extends Entity {
     private int vaultGroupId;
 
     private boolean activated;
+    private boolean preheated; // For STEAM_BOILER: Step 1 Fox Fire heated, ready for Step 2 Frog Water!
     private boolean lockedSolved;
     private double holdTimer;
+    private double preheatTimer;
     private double animTime;
 
     public PuzzleSwitch(int col, int row, Kind kind, int vaultGroupId) {
@@ -79,21 +83,43 @@ public final class PuzzleSwitch extends Entity {
     public int getVaultGroupId() { return vaultGroupId; }
     public void setVaultGroupId(int id) { this.vaultGroupId = id; }
     public boolean isActivated() { return activated || lockedSolved; }
+    public boolean isPreheated() { return preheated && !activated && !lockedSolved; }
     public boolean isLockedSolved() { return lockedSolved; }
 
     /** Locks this switch permanently glowing gold once its linked Iron-Bar Vault opens! */
     public void lockSolved() {
         this.lockedSolved = true;
         this.activated = true;
+        this.preheated = false;
         this.holdTimer = ELEMENTAL_HOLD_SECONDS;
     }
 
     /**
      * Attempts to activate an elemental switch via a Hero projectile.
-     * Returns true if the switch transitioned from inactive -> active (or refreshed its timer).
+     * Returns true if the switch transitioned to active (or preheated for STEAM_BOILER).
      */
     public boolean tryActivateByElement(ElementType element) {
         if (lockedSolved || kind == Kind.PRESSURE_PLATE || element == null) {
+            return false;
+        }
+        if (kind == Kind.STEAM_BOILER) {
+            if (element == ElementType.FIRE) {
+                if (!activated) {
+                    boolean newlyHeated = !preheated;
+                    preheated = true;
+                    preheatTimer = BOILER_PREHEAT_SECONDS;
+                    return newlyHeated;
+                }
+                return false;
+            }
+            if (element == ElementType.WATER && preheated) {
+                preheated = false;
+                preheatTimer = 0;
+                boolean newlyActivated = !activated;
+                activated = true;
+                holdTimer = ELEMENTAL_HOLD_SECONDS + 2.0;
+                return newlyActivated;
+            }
             return false;
         }
         if (element == kind.requiredElement()) {
@@ -135,6 +161,13 @@ public final class PuzzleSwitch extends Entity {
             return !wasActive && activated;
         }
 
+        if (preheated) {
+            preheatTimer -= dt;
+            if (preheatTimer <= 0) {
+                preheatTimer = 0;
+                preheated = false;
+            }
+        }
         if (activated) {
             holdTimer -= dt;
             if (holdTimer <= 0) {
@@ -258,7 +291,46 @@ public final class PuzzleSwitch extends Entity {
                 }
                 renderTimerBar(g, sx, sy - 4, Palette.LEAF_EMERALD);
             }
+            case STEAM_BOILER -> {
+                // Riveted copper/iron steam tank: Step 1 Fox Fire (glows red-hot), Step 2 Frog Water (steam jet!)
+                g.setColor(Palette.OUTLINE);
+                g.fillRoundRect(sx, sy + 2, 14, 12, 4, 4);
+                Color body = on ? Palette.TEXT_GOLD : (preheated ? Palette.FIRE_ORANGE : new Color(0x5B6E78));
+                g.setColor(body);
+                g.fillRoundRect(sx + 1, sy + 3, 12, 10, 3, 3);
+                // Top brass pressure valve
+                g.setColor(Palette.OUTLINE);
+                g.fillRect(sx + 4, sy, 6, 3);
+                g.setColor(on ? Palette.STEAM : Palette.TEXT_GOLD);
+                g.fillRect(sx + 5, sy + 1, 4, 1);
+                // Center pressure gauge window
+                g.setColor(Palette.OUTLINE);
+                g.fillOval(sx + 4, sy + 5, 6, 6);
+                Color gauge = on ? Palette.WATER_SPLASH : (preheated ? Palette.FIRE_GOLD : new Color(0x2D3C47));
+                g.setColor(gauge);
+                g.fillOval(sx + 5, sy + 6, 4, 4);
+                if (preheated && !on) {
+                    int pulse = ((int) (animTime * 12) % 2 == 0) ? 1 : 0;
+                    g.setColor(new Color(255, 110, 35, 95));
+                    g.fillOval(sx - 2 - pulse, sy + 1 - pulse, 18 + pulse * 2, 14 + pulse * 2);
+                    renderTimerBarCustom(g, sx, sy - 4, preheatTimer / BOILER_PREHEAT_SECONDS, Palette.FIRE_ORANGE);
+                } else if (on) {
+                    int puff = (int) ((animTime * 18) % 6);
+                    g.setColor(new Color(235, 250, 255, 190));
+                    g.fillOval(sx + 3, sy - 5 - puff, 8, 5);
+                    renderTimerBar(g, sx, sy - 4, Palette.WATER_SPLASH);
+                }
+            }
         }
+    }
+
+    private void renderTimerBarCustom(Graphics2D g, int sx, int sy, double ratio, Color fillColor) {
+        double clamped = Math.max(0.0, Math.min(1.0, ratio));
+        int barW = 12;
+        g.setColor(Palette.OUTLINE);
+        g.fillRect(sx + 1, sy, barW + 2, 3);
+        g.setColor(clamped <= 0.25 ? Palette.TEXT_CORAL : fillColor);
+        g.fillRect(sx + 2, sy + 1, (int) Math.round(barW * clamped), 1);
     }
 
     private void renderTimerBar(Graphics2D g, int sx, int sy, Color fillColor) {
