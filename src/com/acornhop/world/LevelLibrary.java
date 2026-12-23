@@ -13,6 +13,83 @@ public final class LevelLibrary {
 
     private LevelLibrary() {}
 
+    /**
+     * Clean 2D ASCII blueprint builder for handcrafted stages.
+     * Guarantees uniform row lengths and exact alignment for Iron Vaults,
+     * Grate Chambers, Ice-Drop Shafts, and floating Sky Islands!
+     */
+    private static final class GridBuilder {
+        private final int cols;
+        private final int rows;
+        private final char[][] g;
+
+        GridBuilder(int cols, int rows) {
+            this.cols = cols;
+            this.rows = rows;
+            this.g = new char[rows][cols];
+            for (int r = 0; r < rows; r++) {
+                java.util.Arrays.fill(g[r], '.');
+            }
+        }
+
+        void put(int c, int r, char ch) {
+            if (c >= 0 && c < cols && r >= 0 && r < rows) {
+                g[r][c] = ch;
+            }
+        }
+
+        void fillRect(int c1, int r1, int c2, int r2, char ch) {
+            for (int r = Math.max(0, r1); r <= Math.min(rows - 1, r2); r++) {
+                for (int c = Math.max(0, c1); c <= Math.min(cols - 1, c2); c++) {
+                    g[r][c] = ch;
+                }
+            }
+        }
+
+        void island(int c1, int c2, int topRow, int bottomRow) {
+            fillRect(c1, topRow, c2, topRow, '#');
+            if (bottomRow > topRow) {
+                fillRect(c1, topRow + 1, c2, bottomRow, 'D');
+            }
+        }
+
+        /** Builds a 6-column indestructible Iron Vault with dual Iron-Bar Doors guarding a Light Pole. */
+        void ironVault(int leftCol, int floorRow, char pole, char bonus) {
+            fillRect(leftCol, floorRow - 4, leftCol + 5, floorRow - 4, 'H');
+            fillRect(leftCol, floorRow - 3, leftCol, floorRow - 1, '|');
+            fillRect(leftCol + 5, floorRow - 3, leftCol + 5, floorRow - 1, '|');
+            fillRect(leftCol + 1, floorRow - 3, leftCol + 4, floorRow - 1, '.');
+            fillRect(leftCol, floorRow, leftCol + 5, floorRow, 'H');
+            put(leftCol + 2, floorRow - 1, pole);
+            if (bonus != '.') {
+                put(leftCol + 3, floorRow - 1, bonus);
+            }
+        }
+
+        /** Builds a sealed 3-col Iron Tower holding an Ice-Drop Boulder ('O') on Ice ('I') behind a Grate ('+'). */
+        void iceDropShaft(int centerCol, int iceRow, boolean sealedToFloor, int floorRow) {
+            int top = iceRow - 3;
+            fillRect(centerCol - 1, top, centerCol + 1, top, 'H');
+            fillRect(centerCol - 1, top + 1, centerCol - 1, iceRow + 1, 'H');
+            fillRect(centerCol + 1, top + 1, centerCol + 1, iceRow + 1, 'H');
+            if (sealedToFloor) {
+                fillRect(centerCol - 1, iceRow + 1, centerCol - 1, floorRow - 1, 'H');
+                fillRect(centerCol + 1, iceRow + 1, centerCol + 1, floorRow - 1, 'H');
+            }
+            put(centerCol - 1, iceRow, '+');
+            put(centerCol, iceRow - 1, 'O');
+            put(centerCol, iceRow, 'I');
+        }
+
+        String[] toRows() {
+            String[] out = new String[rows];
+            for (int r = 0; r < rows; r++) {
+                out[r] = new String(g[r]);
+            }
+            return out;
+        }
+    }
+
     public static List<LevelData> allLevels() {
         return List.of(
             sunlitGlade(),
@@ -164,178 +241,369 @@ public final class LevelLibrary {
     }
 
     private static LevelData openAtoll() {
-        // 76 columns x 14 rows — Pure open-water stage with NO floating platforms at all!
-        //   Only grassy islands for start, 4 Light Poles ('Z','4','1','3'), and the Cabin.
-        //   Cross by freezing water into Ice stepping stones (Frog Water Shot) or riding Strider-Bots!
-        //         0         1         2         3         4         5         6         7
-        //         0123456789012345678901234567890123456789012345678901234567890123456789012345
-        String[] rows = {
-            "............................................................................",
-            "............................................................................",
-            "............................................................................",
-            "............................................................................",
-            "............................................................................",
-            "............................................................................",
-            "............................................................................",
-            ".............................Q...............................E..............",
-            "............................................F.......T.......F...............",
-            "..........A...A.............F.............A...A...........A...A.............",
-            "..P..A.....U......V.Z.T....U.......I4I.....U.......V1V.....U......S3S.A.G...",
-            "#######~~~~~~~~~~~#####~~~~~~~~~~~#####~~~~~~~~~~~#####~~~~~~~~~~~##########",
-            "DDDDDDD~~~~~~~~~~~DDDDD~~~~~~~~~~~DDDDD~~~~~~~~~~~DDDDD~~~~~~~~~~~DDDDDDDDDD",
-            "DDDDDDD~~~~~~~~~~~DDDDD~~~~~~~~~~~DDDDD~~~~~~~~~~~DDDDD~~~~~~~~~~~DDDDDDDDDD"
-        };
+        // 152 columns x 14 rows — Expanded Pure Open-Water Atoll (0 floating/moving platforms, 4 Flight-Proof Vaults!):
+        //   Cross open water channels by freezing Ice stepping stones [Frog F] or riding Strider-Bots!
+        //   Atoll 1 (16..39)  : Down-Draft Wind ('v') + Dual Steam Boilers ('@', Fox Fire -> Frog Water) -> Vault #1 ('Z')
+        //   Atoll 2 (48..77)  : Iron Grate Skywalk ('+') Seesaw-over-Lagoon Puzzle -> Vault #2 ('4')
+        //   Atoll 3 (86..115) : Sealed Ice-Drop onto Weight Plate ('O' -> '_') + Plate #2 -> Vault #3 ('1')
+        //   Atoll 4 (124..151): Timed 3-Element Combo Lock ('!', '$', '^') -> Vault #4 ('3') + Cozy Cabin ('G')
+        GridBuilder b = new GridBuilder(152, 14);
+        b.fillRect(0, 11, 151, 13, '~');
+
+        // Start Atoll (0..7)
+        b.island(0, 7, 11, 13);
+        b.put(2, 10, 'P');
+        b.put(5, 10, 'A');
+        b.put(11, 10, 'U');
+
+        // Atoll 1 (16..39): Steam Boiler Vault #1
+        b.island(16, 39, 11, 13);
+        b.fillRect(28, 2, 37, 6, 'v');
+        b.put(18, 10, 'A');
+        b.put(21, 10, '@');
+        b.put(25, 10, '@');
+        b.ironVault(30, 11, 'Z', 'A');
+        b.put(43, 10, 'U');
+
+        // Atoll 2 (48..77): Grate Skywalk Seesaw-to-Ice Vault #2 (solid terrain steps, zero mossy logs!)
+        b.island(48, 59, 11, 13);
+        b.island(67, 77, 11, 13);
+        b.put(51, 10, '#');
+        b.island(52, 52, 9, 10);
+        b.fillRect(53, 8, 53, 10, 'H');
+        b.fillRect(53, 7, 67, 7, '+');
+        b.put(55, 10, 'V');
+        b.put(57, 10, 'V');
+        b.put(56, 9, '%');
+        b.put(61, 6, 'A');
+        b.put(63, 6, 'A');
+        b.ironVault(68, 11, '4', 'F');
+        b.put(81, 10, 'U');
+
+        // Atoll 3 (86..115): Sealed Ice-Drop onto Weight Plate #1 + Plate #2 -> Vault #3
+        b.island(86, 115, 11, 13);
+        b.put(88, 10, '#');
+        b.island(89, 89, 8, 10);
+        b.island(90, 90, 7, 10);
+        b.iceDropShaft(92, 6, true, 11);
+        b.put(92, 10, '_'); // Dropped boulder lands right on Plate #1 and holds it down!
+        b.put(98, 10, '_'); // Hero stands on Plate #2!
+        b.ironVault(102, 11, '1', 'F');
+        b.put(119, 10, 'U');
+
+        // Atoll 4 (124..151): Timed 3-Element Combo Vault #4 + Cabin
+        b.island(124, 151, 11, 13);
+        b.put(125, 10, 'T');
+        b.put(128, 10, '!');
+        b.put(131, 10, '$');
+        b.put(134, 10, '^');
+        b.ironVault(137, 11, '3', 'F');
+        b.put(145, 10, 'A');
+        b.put(147, 10, 'G');
+
         return new LevelData(
             "1-5  Open Atoll",
-            "Freeze ice stepping stones or ride Strider-Bots!",
+            "Cross pure open water & crack 4 Atoll Vaults!",
             LevelData.Theme.LAGOON,
-            rows
+            b.toRows()
         );
     }
 
     private static LevelData skywardShoals() {
-        // 80 columns x 14 rows — 100% open water below, floating moving platforms, and
-        // 4 Light Poles perched on HIGH floating islands reachable only by hopping from
-        // moving platforms or flying up on a Wing-Bot!
-        //   6 Moving Platforms: '>' (9,9), 'M' (22,9), '<' (35,8), 'M' (48,9), '<' (56,8), '>' (68,8)
-        //   4 High Light Poles: '1' (15,6), '2' (29,6), 'Y' (41,5), '3' (62,5)
-        //         0         1         2         3         4         5         6         7
-        //         01234567890123456789012345678901234567890123456789012345678901234567890123456789
-        String[] rows = {
-            "................................................................................",
-            "................................................................................",
-            "................................................................................",
-            "..............................................................T.................",
-            ".....................................................................E..........",
-            ".......................Q................AYF......W...........S3S................",
-            ".............V.1.A..........I2I........#####............F...#####.........A.G...",
-            ".............#####....T....#####........DDD..................DDD.........######.",
-            "..P.A.........DDD...........DDD....<....................<...........>.....DDDD..",
-            ".#####...>............M.........................M...............................",
-            "..DDD......U.........................U..............................U...........",
-            "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
-            "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
-            "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~"
-        };
+        // 152 columns x 14 rows — 100% open water base (rows 11..13) + 10 moving platforms +
+        // 4 HIGH floating-island Flight-Proof Puzzle Vaults (ALL 4 Light Poles at row 6 <= 7)!
+        GridBuilder b = new GridBuilder(152, 14);
+        b.fillRect(0, 11, 151, 13, '~');
+
+        // Start floating islet (0..5)
+        b.island(0, 5, 9, 10);
+        b.put(2, 8, 'P');
+        b.put(4, 8, 'A');
+        b.put(8, 9, '>');
+        b.put(12, 8, 'M');
+        b.put(10, 10, 'U');
+
+        // High Island 1 (16..37, row 7): Down-Draft Wind + Steam Boiler '@' & Sprout '^' -> Vault #1 ('1' at row 6!)
+        b.island(16, 37, 7, 8);
+        b.fillRect(28, 0, 35, 2, 'v');
+        b.put(18, 6, 'T');
+        b.put(21, 6, '@');
+        b.put(25, 6, '^');
+        b.ironVault(29, 7, '1', 'A');
+
+        b.put(41, 8, '>');
+        b.put(46, 8, 'M');
+        b.put(43, 10, 'U');
+
+        // High Island 2 (50..73, row 7): Iron Grate Skywalk Seesaw over Sky Basin -> Vault #2 ('2' at row 6!)
+        b.island(50, 58, 7, 8);
+        b.fillRect(59, 7, 64, 7, '~');
+        b.fillRect(59, 8, 64, 8, 'D');
+        b.island(65, 73, 7, 8);
+        b.fillRect(51, 5, 52, 5, '=');
+        b.fillRect(53, 4, 53, 6, 'H');
+        b.fillRect(53, 3, 65, 3, '+');
+        b.put(55, 6, 'V');
+        b.put(57, 6, 'V');
+        b.put(56, 5, '%');
+        b.put(60, 2, 'A');
+        b.ironVault(66, 7, '2', 'F');
+
+        b.put(77, 8, '<');
+        b.put(81, 7, 'M');
+        b.put(79, 10, 'U');
+
+        // High Island 3 (85..110, row 7): Twin Ally Weight Plates ('_') -> Vault #3 ('Y' at row 6!)
+        b.island(85, 110, 7, 8);
+        b.put(86, 6, 'T');
+        b.put(88, 6, 'B');
+        b.put(92, 6, '_');
+        b.put(93, 5, '=');
+        b.ironVault(95, 7, 'Y', 'F');
+        b.put(102, 5, '=');
+        b.put(103, 6, '_');
+        b.put(107, 6, 'R');
+
+        b.put(114, 7, '<');
+        b.put(117, 7, '>');
+        b.put(115, 10, 'U');
+
+        // High Island 4 (120..141, row 7): Timed 3-Element Combo -> Vault #4 ('3' at row 6!)
+        b.island(120, 141, 7, 8);
+        b.put(123, 6, '!');
+        b.put(126, 6, '$');
+        b.put(129, 6, '^');
+        b.ironVault(132, 7, '3', 'F');
+
+        // Final moving platform & High Cabin Islet (145..151, row 7)
+        b.put(143, 7, '>');
+        b.island(145, 151, 7, 8);
+        b.put(146, 6, 'A');
+        b.put(148, 6, 'G');
+
         return new LevelData(
             "1-6  Skyward Shoals",
-            "Hop from gliding platforms or fly up to high islets!",
+            "Glide to 4 high sea-islets & unlock Sky Vaults!",
             LevelData.Theme.LAGOON,
-            rows
+            b.toRows()
         );
     }
 
     private static LevelData skyIslands() {
-        // 76 columns x 14 rows — Floating Sky Islands with 4 Light Poles ('3','2','Y','1')
-        // and roofed destructible Stone Brick, Ice, Bush & Magma walls you MUST break to pass!
-        //         0         1         2         3         4         5         6         7
-        //         0123456789012345678901234567890123456789012345678901234567890123456789012345
-        String[] rows = {
-            "............................................................................",
-            "............................................................................",
-            "............................................................................",
-            ".................F..............F.............................F.............",
-            "................===............===.........A.T.A.............===............",
-            "..........................................=======...........................",
-            "................SSSSS..........SSSSS........SSSS............................",
-            ".....T..........S.S.S....W.....I.I.I..Q.....V.V.Y....E....SSSSS.............",
-            "....===......B..S.3.S..........I.I.I......############....S.V.S.............",
-            "..P..A...A..#############..A...I.2.I..===..DDDDDDDDDD.===.S.1.S..X...G......",
-            "##########..DDDDDDDDDDDDD..###########....############...##KKK##############",
-            ".DDDDDDDD....DDDDDDDDDDD....DDDDDDDDD......DDDDDDDDDD.....DKKKDDDDDDDDDDDDDD",
-            "............................................................................",
-            "............................................................................"
-        };
-        // Fix exact column alignments on rows 8-11 so all islands, walls & Magma sit cleanly:
-        // Island 1: cols 0-9 (row 10 '#', row 11 'D') -> P(2,9), A(5,9), A(9,9)
-        // Island 2: cols 12-24 (row 9 '#', row 10 'D') -> B(13,8), Stone Wall S(16,18,20) rows 7-8 under SSSSS(16-20) row 6, pole '3'(18,8)
-        // Island 3: cols 27-37 (row 10 '#', row 11 'D') -> Ice Wall I(31,33,35) rows 7-9 under SSSSS(31-35) row 6, pole '2'(33,9)
-        // Bridge: cols 38-40 row 9 '===' -> climbs 1 tile to Island 4!
-        // Island 4: cols 42-53 (row 8 '#', row 9 'D') -> Bush Wall V(44,46) row 7 under SSSS(44-47) row 6, pole 'Y'(48,7)
-        // Bridge: cols 54-56 row 9 '===' -> drops 1 tile to Island 5!
-        // Island 5: cols 57-75 (row 10 '#', row 11 'D') with Magma KKK at cols 59-61, Stone/Bush Wall cols 63-67 (S at 63,67 rows 8-9, V at 65 row 8, '1' at 65 row 9, SSSSS roof at row 7), Fire X(69,9), Cabin G(71,9)
-        rows[6]  = "................SSSSS..........SSSSS........SSSS............................";
-        rows[7]  = ".....T..........S.S.S....W.....I.I.I..Q.....V.V.Y....E.........SSSSS........";
-        rows[8]  = "....===......B..S.3.S..........I.I.I......############.........S.V.S........";
-        rows[9]  = "..P..A...A..#############..A...I.2.I..===..DDDDDDDDDD.===......S.1.S.X.G....";
-        rows[10] = "##########..DDDDDDDDDDDDD..###########...................##KKK##############";
-        rows[11] = ".DDDDDDDD....DDDDDDDDDDD....DDDDDDDDD.....................DKKKDDDDDDDDDDDDDD";
+        // 156 columns x 14 rows — Expanded Floating Sky Islands with 4 Flight-Proof Sky Ruin Vaults!
+        //   Island 2 (14..45)  : Brick Wall + Sealed Ice-Drop onto Weight Plate ('O' -> '_') -> Vault #1 ('3')
+        //   Island 3 (49..81)  : Down-Draft Wind ('v') + Steam Boiler ('@') & Brazier/Cryo -> Vault #2 ('2')
+        //   Island 4 (85..119) : Iron Grate Skywalk ('+') Seesaw-over-Sky-Basin -> Vault #3 ('Y')
+        //   Island 5 (123..155): Magma Dam + Dual Ally Weight Plates ('_') -> Vault #4 ('1') + Cabin ('G')
+        GridBuilder b = new GridBuilder(156, 14);
+
+        // Island 1 (0..11, row 10)
+        b.island(0, 11, 10, 11);
+        b.put(2, 9, 'P');
+        b.put(5, 9, 'A');
+        b.fillRect(7, 8, 9, 8, '=');
+        b.put(8, 7, 'T');
+
+        // Island 2 (14..45, row 10): Roofed Brick Wall + Ice-Drop onto Sealed Plate #1 + Plate #2 -> Vault #1
+        b.island(14, 45, 10, 11);
+        b.put(15, 9, 'B');
+        b.fillRect(17, 7, 19, 7, 'S');
+        b.fillRect(18, 8, 18, 9, 'S');
+        b.fillRect(22, 8, 23, 8, '=');
+        b.fillRect(22, 6, 23, 6, '=');
+        b.iceDropShaft(25, 5, true, 10);
+        b.put(25, 9, '_'); // Dropped boulder weights Plate #1!
+        b.put(31, 9, '_'); // Hero stands on Plate #2!
+        b.ironVault(35, 10, '3', 'F');
+
+        b.fillRect(46, 9, 48, 9, '=');
+
+        // Island 3 (49..81, row 9): Down-Draft Wind + Steam Boiler '@' + Fire '!' + Cryo '$' -> Vault #2
+        b.island(49, 81, 9, 10);
+        b.fillRect(67, 1, 76, 4, 'v');
+        b.put(51, 8, 'A');
+        b.put(55, 8, '@');
+        b.put(59, 8, '!');
+        b.put(63, 8, '$');
+        b.ironVault(69, 9, '2', 'A');
+
+        b.fillRect(82, 9, 84, 9, '=');
+
+        // Island 4 (85..119, row 10): Iron Grate Skywalk Seesaw over Sky Water Basin -> Vault #3
+        b.island(85, 96, 10, 11);
+        b.fillRect(97, 10, 102, 10, '~');
+        b.fillRect(97, 11, 102, 11, 'D');
+        b.island(103, 119, 10, 11);
+        b.fillRect(88, 8, 89, 8, '=');
+        b.fillRect(90, 7, 90, 9, 'H');
+        b.fillRect(90, 6, 104, 6, '+');
+        b.put(92, 9, 'V');
+        b.put(94, 9, 'V');
+        b.put(93, 8, '%');
+        b.put(98, 5, 'A');
+        b.ironVault(105, 10, 'Y', 'F');
+
+        b.fillRect(120, 10, 122, 10, '=');
+
+        // Island 5 (123..155, row 10): Magma Dam + Dual Ally Weight Plates -> Vault #4 + Cabin
+        b.island(123, 155, 10, 11);
+        b.fillRect(125, 10, 127, 11, 'K');
+        b.put(129, 9, 'T');
+        b.put(130, 9, 'B');
+        b.put(134, 9, '_');
+        b.put(135, 8, '=');
+        b.ironVault(137, 10, '1', 'F');
+        b.put(144, 8, '=');
+        b.put(145, 9, '_');
+        b.put(148, 9, 'R');
+        b.put(151, 9, 'G');
+
         return new LevelData(
             "1-7  Sky Islands",
-            "Leap across floating islands & blast through block walls to reach the poles!",
+            "Leap sky ruins & unlock 4 flight-proof Sky Vaults!",
             LevelData.Theme.SKY_ISLANDS,
-            rows
+            b.toRows()
         );
     }
 
     private static LevelData windwardIsles() {
-        // 83 columns x 14 rows — Sparse floating islets connected by 6 sideways-moving sky platforms!
-        //   4 Light Poles: '1' (Bush, col 16), 'Y' (Sky perch, col 29), '2' (Ice, col 52), '3' (Bricks, col 66)
-        //   Moving platforms: '>' (col 9, row 10), '<' (col 23, row 8), 'M' (col 37, row 9),
-        //                     '<' (col 45, row 8), '>' (col 59, row 8), '<' (col 72, row 8)
-        //         0         1         2         3         4         5         6         7         8
-        //         01234567890123456789012345678901234567890123456789012345678901234567890123456789012
-        String[] rows = {
-            "...................................................................................",
-            "...................................................................................",
-            "...................................................................................",
-            "...................................................................................",
-            ".......................F............................F..............................",
-            "......................===.W...........Q............===.....E.......................",
-            ".............................Y.A.............T..........................F..........",
-            ".........T..................####...A.A.A...........................................",
-            "........A.A...V.1.B....<.....DD..............<.....I2I.....>.....S3S....<....A.G...",
-            "..P.A.........#####..................M............#####.........#####........#####.",
-            ".#####...>.....DDD.................................DDD...........DDD..........DDD..",
-            "..DDD..............................................................................",
-            "...................................................................................",
-            "..................................................................................."
-        };
+        // 156 columns x 14 rows — Expanded Windward Isles (8 moving platforms + 4 Flight-Proof Sky Vaults!):
+        //   Islet 1 (18..43)  : Down-Draft Wind ('v') + Timed 3-Element Combo ('!', '$', '^') -> Vault #1 ('1')
+        //   Islet 2 (56..81)  : Dual Steam Boilers ('@') + Sprout ('^') -> Vault #2 ('Y')
+        //   Islet 3 (94..123) : Multi-Stage Sky Ice-Drop Chain ('O' behind Grate '+' + Brick + Basin) -> Vault #3 ('2')
+        //   Islet 4 (133..155): Dual Ally Weight Plates ('_') -> Vault #4 ('3') + Cabin ('G')
+        GridBuilder b = new GridBuilder(156, 14);
+
+        // Start islet (0..6, row 10)
+        b.island(0, 6, 10, 11);
+        b.put(2, 9, 'P');
+        b.put(4, 9, 'A');
+        b.put(10, 10, '>');
+        b.put(15, 9, 'M');
+
+        // Islet 1 (18..43, row 9): Down-Draft Wind + 3-Element Combo -> Vault #1
+        b.island(18, 43, 9, 10);
+        b.fillRect(32, 1, 41, 4, 'v');
+        b.put(22, 8, '!');
+        b.put(25, 8, '$');
+        b.put(28, 8, '^');
+        b.ironVault(34, 9, '1', 'A');
+
+        b.put(47, 9, '<');
+        b.put(52, 8, 'M');
+
+        // Islet 2 (56..81, row 8): Dual Steam Boilers '@' + Sprout '^' -> Vault #2
+        b.island(56, 81, 8, 9);
+        b.put(58, 7, 'T');
+        b.put(61, 7, '@');
+        b.put(65, 7, '@');
+        b.put(68, 7, '^');
+        b.ironVault(72, 8, 'Y', 'F');
+
+        b.put(85, 8, '>');
+        b.put(90, 9, 'M');
+
+        // Islet 3 (94..123, row 10): Multi-Stage Ice-Drop Chain -> Vault #3
+        b.island(94, 99, 10, 11);
+        b.fillRect(100, 10, 103, 10, '~');
+        b.fillRect(100, 11, 103, 11, 'D');
+        b.island(104, 104, 10, 11);
+        b.put(104, 9, 'S'); // Stone brick blocker to break before dropping boulder!
+        b.fillRect(105, 10, 108, 10, '~');
+        b.fillRect(105, 11, 108, 11, 'D');
+        b.island(109, 123, 10, 11);
+        b.fillRect(95, 8, 96, 8, '=');
+        b.fillRect(95, 6, 96, 6, '=');
+        b.iceDropShaft(98, 5, false, 10);
+        b.ironVault(111, 10, '2', 'F');
+
+        b.put(126, 9, '<');
+        b.put(130, 9, '>');
+
+        // Islet 4 (133..155, row 9): Ally Weight Plates -> Vault #4 + Cabin
+        b.island(133, 155, 9, 10);
+        b.put(135, 8, 'B');
+        b.put(138, 8, '_');
+        b.put(139, 7, '=');
+        b.ironVault(141, 9, '3', 'F');
+        b.put(148, 7, '=');
+        b.put(149, 8, '_');
+        b.put(152, 8, 'G');
+
         return new LevelData(
             "1-8  Windward Isles",
-            "Tiny islets & gliding platforms — time your leaps!",
+            "Time gliding platforms & crack 4 Windward Vaults!",
             LevelData.Theme.SKY_ISLANDS,
-            rows
+            b.toRows()
         );
     }
 
     private static LevelData starlitStratosphere() {
-        // 80 columns x 22 rows — High-altitude vertical floating-island climb into the starry stratosphere!
-        //   Climbs 14 full tiles skyward (from row 19 all the way up to the Summit Cabin at row 5!).
-        //   4 Light Poles: '1' (Bush, col 16, row 16), '2' (Ice, col 33, row 12),
-        //                  '3' (Bricks, col 55, row 8), 'Y' (Sky Summit, col 71, row 4)
-        //   5 Moving Platforms: '>' (9,18), '<' (26,14), 'M' (40,12), '<' (48,10), '>' (65,6)
-        //         0         1         2         3         4         5         6         7
-        //         01234567890123456789012345678901234567890123456789012345678901234567890123456789
-        String[] rows = {
-            "................................................................................",
-            "................................................................................",
-            "........................................................................F.......",
-            "..................................................................E.............",
-            ".......................................................................Y.A.G....",
-            "............................................................F.........#########.",
-            ".......................................................T.........>.....DDDDDDD..",
-            "................................................Q..........===..................",
-            ".................................F....................S3S.......................",
-            "................................===..................#####......................",
-            "......................................A.A.A.....<.....DDD.......................",
-            "...........................W....................................................",
-            "................................I2I.....M.......................................",
-            "...............................#####............................................",
-            ".....................T....<.....DDD.............................................",
-            "....................===.........................................................",
-            ".........A....V.1.B.............................................................",
-            "..............#####.............................................................",
-            "..P.A....>.....DDD..............................................................",
-            ".#####..........................................................................",
-            "..DDD...........................................................................",
-            "................................................................................"
-        };
+        // 140 columns x 22 rows — Expanded High-Altitude Vertical Ascent (4 Altitude-Tiered Flight-Proof Vaults!):
+        //   Climbs 14 tiles skyward (row 19 -> 17 -> 13 -> 9 -> 5) into the starry stratosphere!
+        //   Tier 1 (14..38, row 17) : Steam Boiler '@' + Fire '!' + Cryo '$' -> Vault #1 ('1')
+        //   Tier 2 (48..75, row 13) : Sealed Ice-Drop onto Weight Plate ('O' -> '_') + Plate #2 -> Vault #2 ('2')
+        //   Tier 3 (86..111, row 9) : Down-Draft Wind ('v') + 4-Switch Elemental Mastery ('!', '$', '^', '@') -> Vault #3 ('3')
+        //   Tier 4 (118..139, row 5): Starlit Summit Ally Weight Plates ('_') -> Vault #4 ('Y') + Summit Cabin ('G')
+        GridBuilder b = new GridBuilder(140, 22);
+
+        // Start Sky Ledge (0..6, row 19)
+        b.island(0, 6, 19, 20);
+        b.put(2, 18, 'P');
+        b.put(4, 18, 'A');
+        b.put(10, 18, '>');
+
+        // Tier 1 (14..38, row 17): Twilight Steam Boiler + Elemental Lock -> Vault #1
+        b.island(14, 38, 17, 18);
+        b.put(16, 16, 'T');
+        b.put(19, 16, '@');
+        b.put(23, 16, '!');
+        b.put(26, 16, '$');
+        b.ironVault(30, 17, '1', 'F');
+
+        b.put(41, 16, '>');
+        b.put(44, 14, '<');
+
+        // Tier 2 (48..75, row 13): Cloud-Deck Grate Ice-Drop onto Plate #1 + Plate #2 -> Vault #2
+        b.island(48, 75, 13, 14);
+        b.fillRect(50, 11, 51, 11, '=');
+        b.fillRect(50, 9, 51, 9, '=');
+        b.iceDropShaft(53, 8, true, 13);
+        b.put(53, 12, '_');
+        b.put(59, 12, '_');
+        b.ironVault(63, 13, '2', 'F');
+
+        b.put(78, 12, 'M');
+        b.put(82, 10, '<');
+
+        // Tier 3 (86..111, row 9): Aurora Down-Draft Wind + All 4 Elemental Switches -> Vault #3
+        b.island(86, 111, 9, 10);
+        b.fillRect(99, 1, 108, 4, 'v');
+        b.put(89, 8, '!');
+        b.put(92, 8, '$');
+        b.put(95, 8, '^');
+        b.put(98, 8, '@');
+        b.ironVault(101, 9, '3', 'F');
+
+        b.put(114, 8, '>');
+        b.put(116, 6, '<');
+
+        // Tier 4 (118..139, row 5): Starlit Summit Ally Weight Plates -> Vault #4 + Summit Cabin!
+        b.island(118, 139, 5, 6);
+        b.put(119, 4, 'T');
+        b.put(120, 4, 'B');
+        b.put(123, 4, '_');
+        b.put(124, 3, '=');
+        b.ironVault(126, 5, 'Y', 'F');
+        b.put(133, 3, '=');
+        b.put(134, 4, '_');
+        b.put(136, 4, 'G');
+
         return new LevelData(
             "1-9  Starlit Summit",
-            "Climb above the clouds to the starry sky summit!",
+            "Ascend 4 starry vault tiers to reach the Boss!",
             LevelData.Theme.HIGH_SKY,
-            rows
+            b.toRows()
         );
     }
 
