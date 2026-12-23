@@ -33,17 +33,18 @@ public final class WorldMapState implements GameState {
     private static final Font SMALL_FONT = new Font(Font.MONOSPACED, Font.PLAIN, 8);
     private static final Font BADGE_FONT = new Font(Font.MONOSPACED, Font.BOLD, 8);
 
-    // 9 biome nodes climbing from forest -> 4 water stages -> 3 floating sky stages to the starry summit!
+    // 10 biome nodes climbing from forest -> 4 water stages -> 3 sky stages -> 1-10 Boss Citadel!
     private static final MapNode[] NODES = {
-        new MapNode(26,  134, "1-1", new Color(0x46C956)), // Sunlit Glade
-        new MapNode(78,  120, "1-2", new Color(0x5282C8)), // Firefly Canopy
-        new MapNode(132, 134, "1-3", new Color(0x2EC4E6)), // Lilypad Lagoon
-        new MapNode(188, 136, "1-4", new Color(0x38D9E8)), // Driftwood Rapids
-        new MapNode(246, 134, "1-5", new Color(0x1E96FF)), // Open Atoll
-        new MapNode(292, 110, "1-6", new Color(0x4EE2EC)), // Skyward Shoals
-        new MapNode(226,  84, "1-7", new Color(0x63C5F2)), // Sky Islands
-        new MapNode(118,  64, "1-8", new Color(0x70D6FF)), // Windward Isles
-        new MapNode(242,  42, "1-9", new Color(0xB36BFF))  // Starlit Summit
+        new MapNode(26,  134, "1-1",  new Color(0x46C956)), // Sunlit Glade
+        new MapNode(78,  120, "1-2",  new Color(0x5282C8)), // Firefly Canopy
+        new MapNode(132, 134, "1-3",  new Color(0x2EC4E6)), // Lilypad Lagoon
+        new MapNode(188, 136, "1-4",  new Color(0x38D9E8)), // Driftwood Rapids
+        new MapNode(246, 134, "1-5",  new Color(0x1E96FF)), // Open Atoll
+        new MapNode(292, 110, "1-6",  new Color(0x4EE2EC)), // Skyward Shoals
+        new MapNode(226,  84, "1-7",  new Color(0x63C5F2)), // Sky Islands
+        new MapNode(118,  64, "1-8",  new Color(0x70D6FF)), // Windward Isles
+        new MapNode(186,  48, "1-9",  new Color(0xB36BFF)), // Starlit Summit
+        new MapNode(268,  43, "1-10", new Color(0xFF4769))  // Clockwork Queen Boss!
     };
 
     private final GameContext ctx;
@@ -98,12 +99,15 @@ public final class WorldMapState implements GameState {
             next = Math.max(0, selectedIndex - 1);
         }
 
-        // Direct number key shortcuts (1..6) for instant stage selection
+        // Direct number key shortcuts (1..9, plus 0 for Stage 1-10 Boss!) for instant stage selection
         for (int i = 0; i < Math.min(levels.size(), 9); i++) {
             if (input.isJustPressed(KeyEvent.VK_1 + i)) {
                 next = i;
                 break;
             }
+        }
+        if (levels.size() >= 10 && input.isJustPressed(KeyEvent.VK_0)) {
+            next = 9;
         }
 
         if (next != selectedIndex) {
@@ -183,7 +187,7 @@ public final class WorldMapState implements GameState {
             g.setColor(new Color(175, 130, 255, 24));
             g.fillRect(x, ay + 4, 4, 5);
         }
-        int mx = 290;
+        int mx = 42;
         int my = 34;
         g.setColor(new Color(255, 248, 200, 38));
         g.fillOval(mx - 16, my - 16, 32, 32);
@@ -284,9 +288,34 @@ public final class WorldMapState implements GameState {
         g.fillRect(mpx + 2, mpy + 4, 2, 1);
         g.fillRect(mpx + 8, mpy + 4, 2, 1);
 
-        // Stage 1-9 Starlit Summit island (top right) with mini Cozy Cabin!
-        drawFloatingIslandBase(g, 242, 46, 42, new Color(0x46C956), new Color(0x9E603B));
-        g.drawImage(ctx.sprites().cozyCabin.image(), 250, 22, 18, 18, null);
+        // Stage 1-9 Starlit Summit island (upper center)
+        drawFloatingIslandBase(g, 186, 52, 36, new Color(0x46C956), new Color(0x9E603B));
+
+        // Stage 1-10 Clockwork Citadel Boss Fortress (top right peak) with iron ramparts & golden crown!
+        drawFloatingIslandBase(g, 268, 47, 48, new Color(0x748996), new Color(0x42525E));
+        g.setColor(Palette.OUTLINE);
+        g.fillRect(280, 31, 16, 15);
+        g.setColor(new Color(0x5B6E78));
+        g.fillRect(281, 32, 14, 13);
+        g.setColor(new Color(0x9EB2BC));
+        g.fillRect(281, 32, 14, 2);
+        // Battlements + glowing crimson boss window + tiny golden crown
+        g.setColor(Palette.OUTLINE);
+        g.fillRect(281, 28, 4, 4);
+        g.fillRect(286, 28, 4, 4);
+        g.fillRect(291, 28, 4, 4);
+        g.setColor(new Color(0x748996));
+        g.fillRect(282, 29, 2, 3);
+        g.fillRect(287, 29, 2, 3);
+        g.fillRect(292, 29, 2, 3);
+        g.setColor(new Color(0xFF4769));
+        g.fillRect(286, 36, 4, 5);
+        g.setColor(Palette.TEXT_GOLD);
+        g.fillPolygon(
+            new int[]{284, 286, 288, 290, 292, 292, 284},
+            new int[]{28, 24, 27, 24, 28, 29, 29},
+            7
+        );
     }
 
     private static void drawMiniPine(Graphics2D g, int cx, int baseY, Color color) {
@@ -429,19 +458,24 @@ public final class WorldMapState implements GameState {
         drawShadow(g, level.name(), cardX + 8, cardY + 11, Palette.TEXT_GOLD);
 
         g.setFont(SMALL_FONT);
-        String goalLabel = level.foxTutorialOnly() ? "Fox Quest" : (poleCounts[selectedIndex] + " Poles");
+        String goalLabel = level.foxTutorialOnly()
+            ? "Fox Quest"
+            : (level.bossStage() ? "BOSS FIGHT" : (poleCounts[selectedIndex] + " Poles"));
         String rightMeta = goalLabel + (cleared ? "  CLEARED!" : "");
         FontMetrics fm = g.getFontMetrics();
         int metaX = cardX + cardW - fm.stringWidth(rightMeta) - 8;
-        var badgeIcon = level.foxTutorialOnly() ? ctx.sprites().miniHeart : ctx.sprites().miniLightPoleOn;
+        var badgeIcon = level.foxTutorialOnly()
+            ? ctx.sprites().miniHeart
+            : (level.bossStage() ? ctx.sprites().miniFirefly : ctx.sprites().miniLightPoleOn);
         g.drawImage(badgeIcon.image(), metaX - 10, cardY + 5, null);
-        drawShadow(g, rightMeta, metaX, cardY + 11, cleared ? Palette.LEAF_EMERALD : Palette.TEXT_CREAM);
+        Color metaColor = cleared ? Palette.LEAF_EMERALD : (level.bossStage() ? Palette.TEXT_CORAL : Palette.TEXT_CREAM);
+        drawShadow(g, rightMeta, metaX, cardY + 11, metaColor);
 
         // Middle line: concise stage subtitle
         drawShadow(g, level.subtitle(), cardX + 8, cardY + 20, Palette.TEXT_CREAM);
 
         // Bottom line: crisp interactive controls hint
-        String prompt = "Arrows/1-9: Pick Stage   SPACE/ENTER: Play   M: Sound";
+        String prompt = "Arrows/1-9,0: Pick Stage   SPACE/ENTER: Play   M: Sound";
         drawCenteredShadow(g, prompt, w / 2, cardY + 28, Palette.TEXT_MINT);
     }
 

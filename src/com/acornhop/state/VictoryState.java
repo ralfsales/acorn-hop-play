@@ -95,20 +95,20 @@ public final class VictoryState implements GameState {
         g.drawRoundRect(bx, by, boxW, boxH, 10, 10);
 
         g.setFont(TITLE_FONT);
-        drawCentered(g, "HOME SWEET CABIN!", w / 2, by + 20, Palette.TEXT_GOLD);
+        drawCentered(g, "WORLD 1 CLEARED!", w / 2, by + 20, Palette.TEXT_GOLD);
 
         TamingStats taming = TamingStats.forCrystals(crystals);
         g.setFont(BODY_FONT);
-        drawCentered(g, "Golden Acorns : " + acorns, w / 2, by + 38, Palette.TEXT_CREAM);
-        drawCentered(g, "Firefly Jars  : " + fireflies + " / " + maxFireflies, w / 2, by + 51, Palette.FIREFLY_CORE);
-        drawCentered(g, "Ally Slots    : " + taming.maxSlots() + " / 3 (" + crystals + " crystals)", w / 2, by + 64, Palette.TEXT_VIOLET);
-        drawCentered(g, "Tamed Friends : " + tamedFriends, w / 2, by + 77, Palette.TAME_PINK);
+        drawCentered(g, "Clockwork Queen Defeated!", w / 2, by + 35, Palette.TAME_PINK);
+        drawCentered(g, "Golden Acorns : " + acorns, w / 2, by + 48, Palette.TEXT_CREAM);
+        drawCentered(g, "Firefly Jars  : " + fireflies + " / " + maxFireflies, w / 2, by + 60, Palette.FIREFLY_CORE);
+        drawCentered(g, "Ally Slots    : " + taming.maxSlots() + " / 3  |  Tamed: " + tamedFriends, w / 2, by + 73, Palette.TEXT_VIOLET);
 
         String rating = (fireflies >= maxFireflies)
             ? "Forest Legend! Every firefly found!"
-            : "Cozy Explorer! Collect crystals to unlock all 3 slots!";
+            : "Hero of the Glade! Replay stages on the World Map!";
         g.setFont(HINT_FONT);
-        drawCentered(g, rating, w / 2, by + 91, Palette.TEXT_MINT);
+        drawCentered(g, rating, w / 2, by + 89, Palette.TEXT_MINT);
 
         drawCentered(g, "ENTER / SPACE: Play Again    ESC: World Map", w / 2, h - 6, Palette.TEXT_CREAM);
     }
