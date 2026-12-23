@@ -150,6 +150,22 @@ public final class SoundSynth {
         playNotes(new double[]{320.0, 180.0, 110.0}, 0.045, 0.23, Wave.SQUARE);
     }
 
+    public void playBossRoar() {
+        playSweep(280, 95, 0.28, 0.24, Wave.SQUARE);
+    }
+
+    public void playBossShieldBreak() {
+        playNotes(new double[]{880.0, 1174.66, 1567.98, 1046.50}, 0.055, 0.22, Wave.TRIANGLE);
+    }
+
+    public void playBossLaser() {
+        playSweep(640, 260, 0.12, 0.17, Wave.SQUARE);
+    }
+
+    public void playBossDefeat() {
+        playNotes(new double[]{523.25, 659.25, 783.99, 1046.50, 987.77, 1046.50, 1318.51, 1567.98}, 0.09, 0.23, Wave.TRIANGLE);
+    }
+
     private enum Wave {
         SINE, TRIANGLE, SQUARE
     }
