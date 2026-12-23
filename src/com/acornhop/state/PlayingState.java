@@ -3,6 +3,7 @@ package com.acornhop.state;
 import com.acornhop.core.Camera;
 import com.acornhop.core.InputState;
 import com.acornhop.core.TamingStats;
+import com.acornhop.entity.ClockworkQueen;
 import com.acornhop.entity.Collectible;
 import com.acornhop.entity.Critter;
 import com.acornhop.entity.LightPole;
@@ -94,6 +95,10 @@ public final class PlayingState implements GameState {
     private List<SeesawPlatform> seesaws = new ArrayList<>();
     private List<RollingBoulder> boulders = new ArrayList<>();
     private List<PuzzleGate> puzzleGates = new ArrayList<>();
+    private ClockworkQueen boss;
+    private boolean bossDefeatHandled;
+    private double bossHintCooldown;
+    private double allyBossCooldown;
     private final List<Projectile> projectiles = new ArrayList<>();
     private final List<Particle> particles = new ArrayList<>();
 
@@ -146,6 +151,10 @@ public final class PlayingState implements GameState {
         loadLevel(Math.max(0, Math.min(levels.size() - 1, index)), List.of());
     }
 
+    public ClockworkQueen getBoss() {
+        return boss;
+    }
+
     private void loadLevel(int index, List<Critter> carriedAllies) {
         this.levelIndex = index;
         LevelData data = levels.get(index);
@@ -165,6 +174,10 @@ public final class PlayingState implements GameState {
         this.seesaws = tileMap.createSeesaws();
         this.boulders = tileMap.createBoulders(this.seesaws);
         this.puzzleGates = tileMap.getPuzzleGates();
+        this.boss = tileMap.createBoss();
+        this.bossDefeatHandled = false;
+        this.bossHintCooldown = 0;
+        this.allyBossCooldown = 0;
         for (LightPole pole : lightPoles) {
             pole.initHiddenState(tileMap);
         }
@@ -369,6 +382,8 @@ public final class PlayingState implements GameState {
         if (fireCooldown > 0) fireCooldown = Math.max(0, fireCooldown - dt);
         if (tameCooldown > 0) tameCooldown = Math.max(0, tameCooldown - dt);
         if (goalReminderCooldown > 0) goalReminderCooldown = Math.max(0, goalReminderCooldown - dt);
+        if (bossHintCooldown > 0) bossHintCooldown = Math.max(0, bossHintCooldown - dt);
+        if (allyBossCooldown > 0) allyBossCooldown = Math.max(0, allyBossCooldown - dt);
 
         bg.update(dt);
         tileMap.update(dt);
@@ -698,6 +713,11 @@ public final class PlayingState implements GameState {
         // Unmounted tamed allies help fight wild foes!
         resolveAllyBattles();
 
+        // World-1 Boss Fight (Stage 1-10: The Clockwork Queen!)
+        if (boss != null) {
+            updateBoss(dt);
+        }
+
         // Player vs Critters
         for (Critter beetle : critters) {
             if (!beetle.isActive() || beetle.isMounted() || !player.intersects(beetle)) {
@@ -755,6 +775,21 @@ public final class PlayingState implements GameState {
                 double fy = tileMap.getGoalBounds().y + 20;
                 Particle.spawnSparkles(particles, rng, fx, fy, Palette.LEAF_EMERALD, 18);
                 Particle.spawnSparkles(particles, rng, tileMap.getGoalBounds().getCenterX(), tileMap.getGoalBounds().getCenterY(), Palette.TEXT_GOLD, 22);
+            } else if (tileMap.getLevelData().bossStage()) {
+                if (boss == null || boss.isDefeated()) {
+                    stageClearTimer = 2.4;
+                    showBanner(
+                        "World 1 Complete!",
+                        "The Clockwork Queen is vanquished — cozy victory!",
+                        2.4
+                    );
+                    ctx.sound().playLevelClear();
+                    Particle.spawnSparkles(particles, rng, tileMap.getGoalBounds().getCenterX(), tileMap.getGoalBounds().getCenterY(), Palette.TEXT_GOLD, 26);
+                } else if (goalReminderCooldown <= 0) {
+                    goalReminderCooldown = 2.2;
+                    ctx.sound().playResist();
+                    showBanner("Defeat the Clockwork Queen!", boss.getCounterHint(), 2.0);
+                }
             } else {
                 int remainingLit = countLitPoles();
                 if (remainingLit == 0) {
@@ -894,6 +929,179 @@ public final class PlayingState implements GameState {
                 }
             }
         }
+    }
+
+    private void updateBoss(double dt) {
+        ClockworkQueen.TickEvents bev = boss.update(dt, tileMap, player, particles, rng);
+        if (bev.roared()) {
+            ctx.sound().playBossRoar();
+            camera.triggerShake(1.9, 0.14);
+        }
+        if (bev.firedVolley()) {
+            ctx.sound().playBossLaser();
+        }
+        if (bev.slammedFloor()) {
+            ctx.sound().playSlam();
+            camera.triggerShake(3.1, 0.22);
+        }
+        if (bev.shiftedPhase()) {
+            ctx.sound().playBossRoar();
+            camera.triggerShake(2.4, 0.18);
+            Particle.spawnSparkles(particles, rng, boss.getCenterX(), boss.getCenterY(), boss.getShieldElement().particleColor(), 18);
+            showBanner(
+                "Shield Shifted -> " + boss.getShieldElement().displayName().toUpperCase() + "!",
+                boss.getCounterHint(),
+                2.8
+            );
+        }
+        if (bev.summonedMinion() != null && countActiveWildCritters() < 2) {
+            Critter minion = bev.summonedMinion();
+            critters.add(minion);
+            Particle.spawnSparkles(particles, rng, minion.getCenterX(), minion.getCenterY(), Palette.TAME_VIOLET, 10);
+        }
+        if (bev.defeatedNow()) {
+            onBossDefeated();
+        }
+
+        if (boss.isDefeated()) {
+            return;
+        }
+
+        // 1. Boss plasma bolts & floor shockwaves vs Player
+        for (ClockworkQueen.BossBolt bolt : boss.getBolts()) {
+            if (bolt.isActive() && !player.isInvulnerable() && player.intersects(bolt)) {
+                bolt.setActive(false);
+                if (player.takeCozyBump(bolt.getCenterX())) {
+                    ctx.sound().playHurt();
+                    camera.triggerShake(2.4, 0.16);
+                    Particle.spawnSparkles(particles, rng, player.getCenterX(), player.getCenterY(), bolt.getElement().particleColor(), 10);
+                    if (player.getHearts() <= 0) {
+                        handleHeroLastHeartDefeat();
+                    }
+                }
+            }
+        }
+
+        // 2. Player vs Clockwork Queen body (Stomp / Ground Slam when stunned, or contact bump!)
+        if (player.getBounds().intersects(boss.getHurtbox())) {
+            boolean isFallingOntoBoss = player.getVy() > 15.0
+                && (player.getY() + player.getHeight() - player.getVy() * dt) <= (boss.getY() + boss.getHeight() * 0.55);
+            if (isFallingOntoBoss) {
+                boolean wasSlam = player.isGroundSlamming();
+                ClockworkQueen.HitResult res = boss.takeHeroStomp(wasSlam);
+                player.bounceOffCritter();
+                handleBossHitResult(res, wasSlam ? Palette.TEXT_GOLD : Palette.SPARKLE_GOLD);
+            } else if (boss.canHurtPlayer() && !player.isInvulnerable()) {
+                if (player.takeCozyBump(boss.getCenterX())) {
+                    ctx.sound().playHurt();
+                    camera.triggerShake(2.6, 0.18);
+                    Particle.spawnSparkles(particles, rng, player.getCenterX(), player.getCenterY(), boss.getShieldElement().particleColor(), 10);
+                    if (player.getHearts() <= 0) {
+                        handleHeroLastHeartDefeat();
+                    }
+                }
+            }
+        }
+
+        // 3. Unmounted tamed allies chip in when the Clockwork Queen is STUNNED!
+        if (boss.isStunned() && allyBossCooldown <= 0) {
+            for (Critter ally : critters) {
+                if (ally.isActive() && ally.isTamed() && !ally.isMounted() && ally.getBounds().intersects(boss.getHurtbox())) {
+                    allyBossCooldown = 1.25;
+                    ClockworkQueen.HitResult res = boss.takeElementalHit(ally.getElement());
+                    Particle.spawnSparkles(particles, rng, boss.getCenterX(), boss.getCenterY(), Palette.TAME_PINK, 10);
+                    handleBossHitResult(res, Palette.TAME_PINK);
+                    break;
+                }
+            }
+        }
+    }
+
+    private void handleBossHitResult(ClockworkQueen.HitResult res, Color hitColor) {
+        switch (res.outcome()) {
+            case SHIELD_RESISTED -> {
+                ctx.sound().playResist();
+                Particle.spawnSparkles(particles, rng, boss.getCenterX(), boss.getCenterY(), Palette.STEAM, 10);
+                if (bossHintCooldown <= 0) {
+                    bossHintCooldown = 2.6;
+                    showBanner(
+                        res.shieldElement().displayName() + " Shield Resisted!",
+                        boss.getCounterHint(),
+                        2.3
+                    );
+                }
+            }
+            case SHIELD_DAMAGED -> {
+                ctx.sound().playSuperEffective();
+                camera.triggerShake(2.0, 0.14);
+                Particle.spawnSparkles(particles, rng, boss.getCenterX(), boss.getCenterY(), hitColor, 14);
+                Particle.spawnSparkles(particles, rng, boss.getCenterX(), boss.getCenterY(), Palette.SPARKLE_GOLD, 8);
+            }
+            case SHIELD_SHATTERED -> {
+                ctx.sound().playBossShieldBreak();
+                camera.triggerShake(3.0, 0.22);
+                Particle.spawnSparkles(particles, rng, boss.getCenterX(), boss.getCenterY(), res.shieldElement().particleColor(), 20);
+                Particle.spawnSparkles(particles, rng, boss.getCenterX(), boss.getCenterY(), Palette.TEXT_GOLD, 16);
+                showBanner(
+                    res.shieldElement().displayName() + " Shield Shattered!",
+                    "Queen Stunned! Blast her or Ground Slam for 3x dmg!",
+                    2.2
+                );
+            }
+            case DIRECT_HIT -> {
+                ctx.sound().playSuperEffective();
+                camera.triggerShake(2.2, 0.14);
+                Particle.spawnSparkles(particles, rng, boss.getCenterX(), boss.getCenterY(), hitColor, 14);
+                Particle.spawnSparkles(particles, rng, boss.getCenterX(), boss.getCenterY(), Palette.TEXT_GOLD, 8);
+            }
+            case PHASE_SHIFT_TRIGGERED -> {
+                ctx.sound().playShatter();
+                camera.triggerShake(3.2, 0.22);
+                Particle.spawnSparkles(particles, rng, boss.getCenterX(), boss.getCenterY(), Palette.TEXT_GOLD, 18);
+                Particle.spawnSparkles(particles, rng, boss.getCenterX(), boss.getCenterY(), boss.getShieldElement().particleColor(), 16);
+                showBanner(
+                    "Queen Adapts! New " + boss.getShieldElement().displayName().toUpperCase() + " Shield!",
+                    boss.getCounterHint(),
+                    2.6
+                );
+            }
+            case DEFEATED -> {
+                onBossDefeated();
+            }
+            case IGNORED -> {}
+        }
+    }
+
+    private void onBossDefeated() {
+        if (bossDefeatHandled) {
+            return;
+        }
+        bossDefeatHandled = true;
+        ctx.sound().playBossDefeat();
+        camera.triggerShake(4.2, 0.36);
+        Particle.spawnSparkles(particles, rng, boss.getCenterX(), boss.getCenterY(), Palette.TEXT_GOLD, 28);
+        Particle.spawnSparkles(particles, rng, boss.getCenterX(), boss.getCenterY(), Palette.TAME_PINK, 20);
+        Particle.spawnSparkles(particles, rng, boss.getCenterX(), boss.getCenterY(), Palette.LEAF_EMERALD, 16);
+        Particle.spawnSparkles(particles, rng, boss.getCenterX(), boss.getCenterY(), Palette.WATER_SPLASH, 16);
+
+        // Clear any remaining wild minions and slam open the Victory Iron-Bar Gate!
+        for (Critter c : critters) {
+            if (c.isActive() && !c.isTamed()) {
+                c.setActive(false);
+                Particle.spawnLeaves(particles, rng, c.getCenterX(), c.getCenterY(), 6);
+            }
+        }
+        for (PuzzleGate gate : puzzleGates) {
+            if (gate.slamOpen(1)) {
+                ctx.sound().playShatter();
+                Particle.spawnSparkles(particles, rng, gate.getCenterX(), gate.getCenterY(), Palette.TEXT_GOLD, 18);
+            }
+        }
+        showBanner(
+            "Clockwork Queen Defeated!",
+            "Iron Gate slammed open — enter the Cozy Cabin!",
+            3.2
+        );
     }
 
     /**
@@ -1071,6 +1279,37 @@ public final class PlayingState implements GameState {
                             2.0
                         );
                         break;
+                    }
+                }
+            }
+
+            if (proj.isActive() && boss != null && !boss.isDefeated()) {
+                // Elemental counter-clash: strong Hero projectile destroys matching Boss bolts!
+                if (proj.getElement() != null) {
+                    for (ClockworkQueen.BossBolt bolt : boss.getBolts()) {
+                        if (bolt.isActive() && proj.intersects(bolt) && proj.getElement().isStrongAgainst(bolt.getElement())) {
+                            bolt.setActive(false);
+                            proj.consumeHit();
+                            ctx.sound().playSuperEffective();
+                            Particle.spawnSparkles(particles, rng, bolt.getCenterX(), bolt.getCenterY(), proj.getElement().particleColor(), 10);
+                            Particle.spawnSparkles(particles, rng, bolt.getCenterX(), bolt.getCenterY(), Palette.SPARKLE_GOLD, 6);
+                            break;
+                        }
+                    }
+                }
+                // Direct Hero projectile vs Clockwork Queen
+                if (proj.isActive() && proj.getBounds().intersects(boss.getHurtbox())) {
+                    proj.consumeHit();
+                    if (proj.getKind() == Projectile.Kind.TAMING_ORB) {
+                        ctx.sound().playResist();
+                        Particle.spawnSparkles(particles, rng, boss.getCenterX(), boss.getCenterY(), Palette.TAME_VIOLET, 10);
+                        if (bossHintCooldown <= 0) {
+                            bossHintCooldown = 2.4;
+                            showBanner("Too Royal to Tame!", boss.getCounterHint(), 2.0);
+                        }
+                    } else {
+                        ClockworkQueen.HitResult res = boss.takeElementalHit(proj.getElement());
+                        handleBossHitResult(res, proj.getElement().particleColor());
                     }
                 }
             }
@@ -1304,6 +1543,9 @@ public final class PlayingState implements GameState {
                 beetle.render(g, ctx.sprites(), camX, camY);
             }
         }
+        if (boss != null) {
+            boss.render(g, camX, camY);
+        }
         for (Projectile proj : projectiles) {
             proj.render(g, ctx.sprites(), camX, camY);
         }
@@ -1343,8 +1585,11 @@ public final class PlayingState implements GameState {
             particle.render(g, camX, camY);
         }
 
-        // 4. Cozy pixel HUD bar
+        // 4. Cozy pixel HUD bar + Boss Health Bar (Stage 1-10)
         renderHud(g, w);
+        if (boss != null) {
+            boss.renderHealthBar(g, w, h);
+        }
 
         // 5. Stage intro / upgrade / mount / revive / clear banner
         if (bannerTimer > 0) {
@@ -1375,10 +1620,14 @@ public final class PlayingState implements GameState {
         Color lifeColor = ctx.lives() <= 1 ? Palette.TEXT_CORAL : new Color(0xE4F1F8);
         drawShadowText(g, "x" + ctx.lives(), 66, 12, lifeColor);
 
-        // Light Poles remaining (MAIN GOAL!) — or "->Frog" goal during Stage 1-1 Fox Tutorial!
+        // Light Poles remaining (MAIN GOAL!) — or Fox Quest (1-1) / Boss Arena (1-10)!
         if (tileMap.getLevelData().foxTutorialOnly()) {
             g.drawImage(ctx.sprites().miniHeart.image(), 83, 6, null);
             drawShadowText(g, "Frog", 91, 12, Palette.TEXT_MINT);
+        } else if (tileMap.getLevelData().bossStage()) {
+            boolean done = (boss == null || boss.isDefeated());
+            g.drawImage(done ? ctx.sprites().miniLightPoleOff.image() : ctx.sprites().miniFirefly.image(), 83, 5, null);
+            drawShadowText(g, done ? "WIN!" : "BOSS", 91, 12, done ? Palette.TEXT_MINT : Palette.TEXT_CORAL);
         } else {
             int litCount = countLitPoles();
             int totalPoles = lightPoles.size();
