@@ -12,6 +12,7 @@ import com.acornhop.entity.Particle;
 import com.acornhop.entity.Player;
 import com.acornhop.entity.Projectile;
 import com.acornhop.entity.PuzzleGate;
+import com.acornhop.entity.PuzzleSwitch;
 import com.acornhop.entity.RollingBoulder;
 import com.acornhop.entity.SeesawPlatform;
 import com.acornhop.gfx.BackgroundRenderer;
@@ -75,6 +76,13 @@ public final class PlayingState implements GameState {
         new TutorialHint(100, "Puzzle #2: Clear & Roll!",      "Break Brick, freeze pools, then burn or grow a bush!")
     };
 
+    private static final TutorialHint[] DRIFTWOOD_PUZZLE_HINTS = {
+        new TutorialHint(11,  "Iron Grate Puzzle!",            "Shoot DOWN through Grates to freeze & tilt!"),
+        new TutorialHint(44,  "Elemental Combo Lock!",         "Hit Fire [Fox F], Ice [Frog F], Vine [Frog D]!"),
+        new TutorialHint(80,  "Ally Weight Plates!",           "Tame bot [D], park [W] on Plate 1, stand on 2!"),
+        new TutorialHint(112, "Ice-Drop Chain Puzzle!",        "Freeze pools, break Brick, melt Ice [Fox F]!")
+    };
+
     private final GameContext ctx;
     private final List<LevelData> levels = LevelLibrary.allLevels();
     private final BackgroundRenderer bg;
@@ -95,6 +103,7 @@ public final class PlayingState implements GameState {
     private List<SeesawPlatform> seesaws = new ArrayList<>();
     private List<RollingBoulder> boulders = new ArrayList<>();
     private List<PuzzleGate> puzzleGates = new ArrayList<>();
+    private List<PuzzleSwitch> puzzleSwitches = new ArrayList<>();
     private ClockworkQueen boss;
     private boolean bossDefeatHandled;
     private double bossHintCooldown;
@@ -174,6 +183,7 @@ public final class PlayingState implements GameState {
         this.seesaws = tileMap.createSeesaws();
         this.boulders = tileMap.createBoulders(this.seesaws);
         this.puzzleGates = tileMap.getPuzzleGates();
+        this.puzzleSwitches = tileMap.createSwitches();
         this.boss = tileMap.createBoss();
         this.bossDefeatHandled = false;
         this.bossHintCooldown = 0;
@@ -390,10 +400,12 @@ public final class PlayingState implements GameState {
         updateParticles(dt);
         frogAnimTime += dt;
 
-        // Progressive tutorial signposts as the heroes explore Stages 1-1, 1-2, and 1-3 puzzles!
+        // Progressive tutorial signposts as the heroes explore Stages 1-1, 1-2, 1-3 & 1-4 puzzles!
         TutorialHint[] activeHints = tileMap.getLevelData().foxTutorialOnly()
             ? FOX_TUTORIAL_HINTS
-            : (levelIndex == 1 ? FROG_TUTORIAL_HINTS : (levelIndex == 2 ? LAGOON_PUZZLE_HINTS : null));
+            : (levelIndex == 1 ? FROG_TUTORIAL_HINTS
+                : (levelIndex == 2 ? LAGOON_PUZZLE_HINTS
+                    : (levelIndex == 3 ? DRIFTWOOD_PUZZLE_HINTS : null)));
         if (activeHints != null && nextTutorialHintIndex < activeHints.length) {
             int heroCol = (int) Math.floor(player.getCenterX() / TileMap.TILE_SIZE);
             while (nextTutorialHintIndex < activeHints.length
@@ -474,6 +486,13 @@ public final class PlayingState implements GameState {
         for (PuzzleGate gate : puzzleGates) {
             gate.update(dt);
         }
+        for (PuzzleSwitch sw : puzzleSwitches) {
+            if (sw.update(dt, player, critters, boulders)) {
+                ctx.sound().playAcorn();
+                Particle.spawnSparkles(particles, rng, sw.getCenterX(), sw.getY(), Palette.TAME_PINK, 8);
+            }
+        }
+        evaluateSwitchVaults();
         for (RollingBoulder boulder : boulders) {
             RollingBoulder.TickEvent bev = boulder.update(dt, tileMap, puzzleGates);
             switch (bev) {
@@ -857,6 +876,32 @@ public final class PlayingState implements GameState {
             return;
         }
 
+        // On foot: if standing beside an unsolved Pressure Plate, park a tamed ally right onto it!
+        PuzzleSwitch nearbyPlate = findNearbyUnsolvedPlate();
+        if (nearbyPlate != null) {
+            Critter worker = null;
+            for (Critter a : allies) {
+                if (!a.isParkedOnPlate()) {
+                    worker = a;
+                    break;
+                }
+            }
+            if (worker == null) {
+                worker = allies.get(0);
+            }
+            worker.parkOnPlate(nearbyPlate.getCenterX(), nearbyPlate.getY());
+            preferredAlly = worker;
+            ctx.sound().playMount();
+            Particle.spawnSparkles(particles, rng, nearbyPlate.getCenterX(), nearbyPlate.getY(), Palette.TAME_PINK, 12);
+            Particle.spawnSparkles(particles, rng, nearbyPlate.getCenterX(), nearbyPlate.getY(), Palette.TEXT_GOLD, 8);
+            showBanner(
+                worker.getVariant().displayName() + " Holding Weight Plate!",
+                "Now step on the other plate (or press [W] to recall)!",
+                2.2
+            );
+            return;
+        }
+
         // On foot: cycle preferred lead ally and call it neatly beside the hero!
         int curIdx = allies.indexOf(preferredAlly);
         Critter next = allies.get((curIdx + 1) % allies.size());
@@ -876,6 +921,71 @@ public final class PlayingState implements GameState {
             allies.size() > 1 ? "Press [S] to Ride · [W] to switch ally!" : "Called to your side — press [S] to Ride!",
             1.9
         );
+    }
+
+    private PuzzleSwitch findNearbyUnsolvedPlate() {
+        PuzzleSwitch best = null;
+        double bestDist = 28.0;
+        for (PuzzleSwitch sw : puzzleSwitches) {
+            if (sw.getKind() != PuzzleSwitch.Kind.PRESSURE_PLATE || sw.isLockedSolved()) {
+                continue;
+            }
+            double dist = Math.hypot(sw.getCenterX() - player.getCenterX(), sw.getCenterY() - player.getCenterY());
+            if (dist <= bestDist) {
+                bestDist = dist;
+                best = sw;
+            }
+        }
+        return best;
+    }
+
+    /**
+     * AND-Gate evaluator: for every Iron-Bar Vault that has linked PuzzleSwitches,
+     * opens the entire vault the moment ALL linked switches are active simultaneously!
+     */
+    private void evaluateSwitchVaults() {
+        if (puzzleSwitches.isEmpty() || puzzleGates.isEmpty()) {
+            return;
+        }
+        for (PuzzleGate gate : puzzleGates) {
+            if (gate.isOpen()) {
+                continue;
+            }
+            int group = gate.getVaultGroupId();
+            int total = 0;
+            int activeCount = 0;
+            for (PuzzleSwitch sw : puzzleSwitches) {
+                if (sw.getVaultGroupId() == group) {
+                    total++;
+                    if (sw.isActivated()) {
+                        activeCount++;
+                    }
+                }
+            }
+            if (total > 0 && activeCount == total) {
+                for (PuzzleGate linked : puzzleGates) {
+                    if (linked.getVaultGroupId() == group) {
+                        linked.slamOpen(1);
+                        Particle.spawnSparkles(particles, rng, linked.getCenterX(), linked.getCenterY(), Palette.TEXT_GOLD, 16);
+                    }
+                }
+                for (PuzzleSwitch sw : puzzleSwitches) {
+                    if (sw.getVaultGroupId() == group) {
+                        sw.lockSolved();
+                        Particle.spawnSparkles(particles, rng, sw.getCenterX(), sw.getCenterY(), Palette.SPARKLE_GOLD, 12);
+                    }
+                }
+                for (Critter ally : critters) {
+                    if (ally.isParkedOnPlate()) {
+                        ally.unpark();
+                    }
+                }
+                ctx.sound().playShatter();
+                ctx.sound().playPuzzleSolved();
+                camera.triggerShake(3.2, 0.22);
+                showBanner("All Switches Active — Vault Open!", "Douse the uncovered Light Pole with Frog [F]!", 2.4);
+            }
+        }
     }
 
     private void handleMountToggle() {
@@ -1283,6 +1393,52 @@ public final class PlayingState implements GameState {
                 }
             }
 
+            // Elemental switches (Fire Brazier '!', Cryo Crystal '$', Sprout Pedestal '^')
+            if (proj.isActive() && proj.getElement() != null && !puzzleSwitches.isEmpty()) {
+                for (PuzzleSwitch sw : puzzleSwitches) {
+                    if (sw.getKind() == PuzzleSwitch.Kind.PRESSURE_PLATE || !proj.intersects(sw)) {
+                        continue;
+                    }
+                    proj.consumeHit();
+                    if (sw.isLockedSolved()) {
+                        break;
+                    }
+                    boolean newly = sw.tryActivateByElement(proj.getElement());
+                    if (sw.isActivated() && proj.getElement() == sw.getKind().requiredElement()) {
+                        switch (proj.getElement()) {
+                            case FIRE -> ctx.sound().playFireball();
+                            case WATER -> ctx.sound().playFreeze();
+                            case GRASS -> ctx.sound().playVineWrap();
+                        }
+                        Particle.spawnSparkles(particles, rng, sw.getCenterX(), sw.getCenterY(), proj.getElement().particleColor(), 14);
+                        if (newly) {
+                            int group = sw.getVaultGroupId();
+                            int activeInGroup = 0;
+                            int totalInGroup = 0;
+                            for (PuzzleSwitch other : puzzleSwitches) {
+                                if (other.getVaultGroupId() == group) {
+                                    totalInGroup++;
+                                    if (other.isActivated()) activeInGroup++;
+                                }
+                            }
+                            if (activeInGroup < totalInGroup) {
+                                showBanner(
+                                    sw.getKind().displayName() + " Activated! (" + activeInGroup + "/" + totalInGroup + ")",
+                                    "Activate the remaining switches before the timer fades!",
+                                    1.8
+                                );
+                            }
+                            evaluateSwitchVaults();
+                        }
+                    } else {
+                        ctx.sound().playResist();
+                        Particle.spawnSparkles(particles, rng, sw.getCenterX(), sw.getCenterY(), Palette.STEAM, 8);
+                        showBanner(sw.getKind().displayName(), sw.getKind().hint(), 1.9);
+                    }
+                    break;
+                }
+            }
+
             if (proj.isActive() && boss != null && !boss.isDefeated()) {
                 // Elemental counter-clash: strong Hero projectile destroys matching Boss bolts!
                 if (proj.getElement() != null) {
@@ -1524,6 +1680,9 @@ public final class PlayingState implements GameState {
         }
         for (PuzzleGate gate : puzzleGates) {
             gate.render(g, camX, camY);
+        }
+        for (PuzzleSwitch sw : puzzleSwitches) {
+            sw.render(g, camX, camY);
         }
         for (RollingBoulder boulder : boulders) {
             boulder.render(g, ctx.sprites(), camX, camY);
