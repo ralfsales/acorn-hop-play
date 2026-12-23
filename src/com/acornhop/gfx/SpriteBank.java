@@ -65,6 +65,7 @@ public final class SpriteBank {
     public final PixelSprite tileObsidian;
     public final PixelSprite tileVinedObsidian;
     public final PixelSprite tileIron;
+    public final PixelSprite tileIronGrate;
     public final PixelSprite movingPlatform;
     public final PixelSprite rollingBoulder;
 
@@ -135,6 +136,7 @@ public final class SpriteBank {
         this.tileObsidian = buildObsidianTile(p);
         this.tileVinedObsidian = buildVinedObsidianTile(p);
         this.tileIron = buildIronTile(p);
+        this.tileIronGrate = buildIronGrateTile(p);
         this.movingPlatform = buildMovingPlatform(p);
         this.rollingBoulder = buildRollingBoulder(p);
 
@@ -1632,6 +1634,29 @@ public final class SpriteBank {
             "kMSSssk",
             ".kszzk.",
             "..kkk.."
+        };
+        return new PixelSprite(rows, p);
+    }
+
+    private static PixelSprite buildIronGrateTile(Map<Character, Color> p) {
+        // Open riveted iron lattice: blocks heroes/mounts while letting elemental shots fly right through!
+        String[] rows = {
+            "kkkkkkkkkkkkkkkk",
+            "kMMSSSSSSSSSSzzk",
+            "kSk..kMSk..kMSzk",
+            "kSk..kSzk..kSzzk",
+            "kSk..kSzk..kSzzk",
+            "kMkkkkMSkkkkMSzk",
+            "kMMSSSSSSSSSSzzk",
+            "kSk..kSzk..kSzzk",
+            "kSk..kSzk..kSzzk",
+            "kSk..kSzk..kSzzk",
+            "kMkkkkMSkkkkMSzk",
+            "kMMSSSSSSSSSSzzk",
+            "kSk..kSzk..kSzzk",
+            "kSk..kSzk..kSzzk",
+            "kzzzzzzzzzzzzzzk",
+            "kkkkkkkkkkkkkkkk"
         };
         return new PixelSprite(rows, p);
     }

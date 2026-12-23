@@ -16,26 +16,36 @@ public enum TileType {
     BURNING_BUSH(true, false, false, true),
     FIRE_HAZARD(false, false, false, true),
     MAGMA(false, false, false, true),
-    OBSIDIAN(true, false, false, false),
-    VINED_OBSIDIAN(true, false, false, false),
-    IRON(true, false, false, false);
+    OBSIDIAN(true, false, false, false, false),
+    VINED_OBSIDIAN(true, false, false, false, false),
+    IRON(true, false, false, false, false),
+    IRON_GRATE(true, false, false, false, true),
+    WIND_DOWN(false, false, false, false, true);
 
     private final boolean solid;
     private final boolean oneWay;
     private final boolean water;
     private final boolean hazard;
+    private final boolean letsProjectilesPass;
 
     TileType(boolean solid, boolean oneWay, boolean water, boolean hazard) {
+        this(solid, oneWay, water, hazard, !solid);
+    }
+
+    TileType(boolean solid, boolean oneWay, boolean water, boolean hazard, boolean letsProjectilesPass) {
         this.solid = solid;
         this.oneWay = oneWay;
         this.water = water;
         this.hazard = hazard;
+        this.letsProjectilesPass = letsProjectilesPass;
     }
 
     public boolean isSolid() { return solid; }
     public boolean isOneWay() { return oneWay; }
     public boolean isWater() { return water; }
     public boolean isHazard() { return hazard; }
+    public boolean isWindDown() { return this == WIND_DOWN; }
+    public boolean blocksProjectiles() { return solid && !letsProjectilesPass; }
 
     /** Bricks (STONE / VINED_STONE) and frozen ICE blocks can be shattered with a mid-air Ground Slam! */
     public boolean isBreakableBySlam() {

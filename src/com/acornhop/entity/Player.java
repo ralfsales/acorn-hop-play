@@ -339,6 +339,17 @@ public final class Player extends Entity {
             vy = Math.min(MAX_FALL_SPEED, vy + GRAVITY * gravityMult * dt);
         }
 
+        // 3.5 Down-Draft Wind Column ('v'): blocks Wing-Bot upward flight & double-jump skips!
+        int windCol = (int) Math.floor(getCenterX() / TileMap.TILE_SIZE);
+        int windRow = (int) Math.floor(getCenterY() / TileMap.TILE_SIZE);
+        if (map.isWindDownAt(windCol, windRow)) {
+            if (isFlyingMount) {
+                vy = Math.max(vy + 480.0 * dt, 78.0);
+            } else if (!onGround) {
+                vy = Math.min(MAX_FALL_SPEED, vy + 360.0 * dt);
+            }
+        }
+
         // 4. Axis-separated collision
         moveHorizontal(dt, map, boulders);
 

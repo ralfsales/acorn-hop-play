@@ -213,8 +213,8 @@ public final class Projectile extends Entity {
             }
         }
 
-        // 2. Solid tile impact check
-        if (map.isSolidAt(centerCol, centerRow)) {
+        // 2. Solid tile impact check (Iron Grates let elemental shots pass right through!)
+        if (map.blocksProjectileAt(centerCol, centerRow)) {
             active = false;
             hitWall = true;
             return TileReaction.NONE;
