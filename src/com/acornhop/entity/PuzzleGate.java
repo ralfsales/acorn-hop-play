@@ -49,6 +49,7 @@ public final class PuzzleGate extends Entity {
 
     public boolean isOpen() { return open; }
     public int getGateCol() { return gateCol; }
+    public int getVaultGroupId() { return vaultGroupId; }
 
     public boolean slamOpen(int direction) {
         if (open) {
