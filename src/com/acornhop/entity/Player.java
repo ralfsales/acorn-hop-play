@@ -357,7 +357,7 @@ public final class Player extends Entity {
         }
 
         // 4. Axis-separated collision
-        moveHorizontal(dt, map, boulders);
+        moveHorizontal(dt, map, boulders, isWaterMount);
 
         boolean wasOnGround = onGround;
         VerticalResult vRes = moveVertical(dt, map, movingPlatforms, seesaws, boulders, isWaterMount, wasOnGround);
@@ -499,7 +499,7 @@ public final class Player extends Entity {
         }
     }
 
-    private void moveHorizontal(double dt, TileMap map, List<RollingBoulder> boulders) {
+    private void moveHorizontal(double dt, TileMap map, List<RollingBoulder> boulders, boolean waterWalker) {
         x += vx * dt;
         int topRow = (int) Math.floor((y + 1) / TileMap.TILE_SIZE);
         int bottomRow = (int) Math.floor((y + height - 1) / TileMap.TILE_SIZE);
@@ -508,6 +508,12 @@ public final class Player extends Entity {
             int rightCol = (int) Math.floor((x + width) / TileMap.TILE_SIZE);
             for (int r = topRow; r <= bottomRow; r++) {
                 if (map.isSolidAt(rightCol, r)) {
+                    // Smooth step-up onto shore/ice when water-skating 1-4px below tile top (prevents tripping!)
+                    double tileTop = r * TileMap.TILE_SIZE;
+                    if (waterWalker && r == bottomRow && (y + height) <= tileTop + 4.0 && !map.isSolidAt(rightCol, r - 1)) {
+                        y = tileTop - height;
+                        continue;
+                    }
                     x = rightCol * TileMap.TILE_SIZE - width - 0.001;
                     vx = 0;
                     break;
@@ -517,6 +523,11 @@ public final class Player extends Entity {
             int leftCol = (int) Math.floor(x / TileMap.TILE_SIZE);
             for (int r = topRow; r <= bottomRow; r++) {
                 if (map.isSolidAt(leftCol, r)) {
+                    double tileTop = r * TileMap.TILE_SIZE;
+                    if (waterWalker && r == bottomRow && (y + height) <= tileTop + 4.0 && !map.isSolidAt(leftCol, r - 1)) {
+                        y = tileTop - height;
+                        continue;
+                    }
                     x = (leftCol + 1) * TileMap.TILE_SIZE + 0.001;
                     vx = 0;
                     break;
@@ -643,7 +654,8 @@ public final class Player extends Entity {
                     && prevBottom <= tileTop + 6.0;
 
                 if (hitsSolid || hitsOneWay || hitsWaterWalk) {
-                    y = hitsWaterWalk ? (tileTop + 2.0 - height) : (tileTop - height);
+                    // Seat water-skating Strider-Bot flush with Ice/Grass top so water<->ice transitions never trip!
+                    y = tileTop - height;
 
                     // Ground Slam impact: shatter any STONE bricks or frozen ICE blocks directly underneath!
                     if (groundSlamming) {

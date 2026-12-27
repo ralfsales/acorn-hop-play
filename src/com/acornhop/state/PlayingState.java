@@ -1607,8 +1607,12 @@ public final class PlayingState implements GameState {
         int surfaceRow = (int) Math.floor((player.getY() + player.getHeight() + 2) / TileMap.TILE_SIZE);
 
         if (element == ElementType.FIRE) {
-            // Leave blazing wake 1 tile BEHIND so melting Ice, destroying Vined blocks & burning Bushes stays safe!
+            // Melt Ice directly under & behind the Strider-Bot (since it glides effortlessly on water!),
+            // and burn Bushes / shatter Vined blocks 1 tile behind so you never drop into a pit!
             int behindCol = footCol - moveDir;
+            if (tileMap.getTile(footCol, surfaceRow) == com.acornhop.world.TileType.ICE) {
+                triggerStriderCell(footCol, surfaceRow, element);
+            }
             triggerStriderCell(behindCol, surfaceRow, element);
             triggerStriderCell(behindCol, surfaceRow - 1, element);
         } else if (element == ElementType.WATER) {
