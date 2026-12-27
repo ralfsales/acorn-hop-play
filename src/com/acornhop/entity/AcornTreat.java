@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.Random;
 
 /**
- * A golden acorn tossed by Pip or Bramble in a cozy parabolic arc toward a damaged
+ * A golden acorn tossed exclusively by Pip the Fox in a cozy parabolic arc toward a damaged
  * or exhausted tamed Robo-Bug ally to restore +1 Ally HP & stamina with a happy chirp!
  */
 public final class AcornTreat extends Entity {

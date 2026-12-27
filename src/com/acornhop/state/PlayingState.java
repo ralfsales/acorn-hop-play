@@ -1201,7 +1201,7 @@ public final class PlayingState implements GameState {
             Particle.spawnLeaves(particles, rng, ally.getCenterX(), ally.getCenterY(), 12);
             showBanner(
                 ally.getVariant().displayName() + " Defeated in Battle!",
-                "Feed damaged allies Acorns [D] to heal +1 HP!",
+                "Feed damaged allies Acorns [Fox D] to heal +1 HP!",
                 2.2
             );
         } else if (dmg.typeAdvantage()) {
@@ -1210,7 +1210,7 @@ public final class PlayingState implements GameState {
             Particle.spawnSparkles(particles, rng, ally.getCenterX(), ally.getCenterY(), Palette.TEXT_CORAL, 8);
             showBanner(
                 ally.getVariant().displayName() + " Type Weakness! (-1 HP)",
-                "Ally HP: " + ally.formatAllyHp() + "/" + Critter.MAX_ALLY_HP + " · Feed Acorn [D] to heal!",
+                "Ally HP: " + ally.formatAllyHp() + "/" + Critter.MAX_ALLY_HP + " · Feed Acorn [Fox D]!",
                 1.9
             );
         }
@@ -1475,26 +1475,24 @@ public final class PlayingState implements GameState {
         }
 
         // 2. Secondary slot ([D] / [K]):
-        //    Near a damaged/exhausted ally with >= 1 Acorn: toss an Acorn (+1 Ally HP & happy chirp!)
-        //    Otherwise: Fox = Taming Orb, Frog = Grass Vine Shot!
-        if (input.isTameJustPressed() && tameCooldown <= 0 && !player.isMounted() && aimY == 0 && totalAcorns > 0) {
-            Critter feedTarget = findNearestFeedableAlly();
-            if (feedTarget != null) {
-                totalAcorns--;
-                acornTreats.add(new AcornTreat(player.getCenterX() - 3.5, player.getCenterY() - 5.0, feedTarget));
-                tameCooldown = 0.34;
-                chargingVine = false;
-                vineHoldTimer = 0;
-                player.triggerCastJuice();
-                ctx.sound().playAcornToss();
-                Particle.spawnSparkles(particles, rng, player.getCenterX(), player.getCenterY() - 2, Palette.SPARKLE_GOLD, 6);
-                return;
-            }
-        }
+        //    Fox  = Feed an Acorn to a nearby damaged/exhausted ally (Pip-only ability!), otherwise Taming Orb!
+        //    Frog = Always Grass Vine Shot (Up/Down/Arc/Straight)!
         if (isFox) {
             chargingVine = false;
             vineHoldTimer = 0;
             if (input.isTameJustPressed() && tameCooldown <= 0) {
+                if (!player.isMounted() && aimY == 0 && totalAcorns > 0) {
+                    Critter feedTarget = findNearestFeedableAlly();
+                    if (feedTarget != null) {
+                        totalAcorns--;
+                        acornTreats.add(new AcornTreat(player.getCenterX() - 3.5, player.getCenterY() - 5.0, feedTarget));
+                        tameCooldown = 0.34;
+                        player.triggerCastJuice();
+                        ctx.sound().playAcornToss();
+                        Particle.spawnSparkles(particles, rng, player.getCenterX(), player.getCenterY() - 2, Palette.SPARKLE_GOLD, 6);
+                        return;
+                    }
+                }
                 projectiles.add(Projectile.createTamingOrb(spawnX, spawnY, facingLeft, aimY));
                 tameCooldown = TAME_COOLDOWN;
                 player.triggerCastJuice();
@@ -2069,7 +2067,7 @@ public final class PlayingState implements GameState {
             Critter mount = player.getMountedAlly();
             rightInfo = "[S]" + mount.getVariant().mountTag() + " HP:" + mount.formatAllyHp() + "/" + Critter.MAX_ALLY_HP;
             rightColor = mount.getStaminaRatio() <= 0.25 ? Palette.TEXT_CORAL : Palette.TAME_PINK;
-        } else if (findNearestFeedableAlly() != null) {
+        } else if (ctx.heroKind() == SpriteBank.HeroKind.FOX && findNearestFeedableAlly() != null) {
             if (totalAcorns > 0) {
                 rightInfo = "[D]Feed Acorn! [S]Ride";
                 rightColor = Palette.TEXT_GOLD;
