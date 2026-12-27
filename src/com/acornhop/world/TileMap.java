@@ -389,7 +389,7 @@ public final class TileMap {
      *  - WATER: WATER -> ICE, MAGMA -> OBSIDIAN
      *  - FIRE : ICE -> WATER, VINED_STONE/VINED_OBSIDIAN -> destroyed (AIR), BUSH -> burnt down (BURNING_BUSH -> AIR)
      *  - GRASS: WATER -> BUSH, STONE/OBSIDIAN -> VINED_STONE/VINED_OBSIDIAN,
-     *           BUSH/GRASS -> extend sideways into adjacent AIR at (col + moveDir, row) when allowed!
+     *           BUSH -> extend sideways into adjacent AIR at (col + moveDir, row) when allowed!
      */
     public ReactionOutcome applyStriderTrail(
         int col,
@@ -445,10 +445,10 @@ public final class TileMap {
                 grid[row][col] = TileType.VINED_OBSIDIAN;
                 return new ReactionOutcome(Reaction.BLOCK_VINED, col, row);
             }
-            if (allowSidewaysExtend && moveDir != 0 && (current == TileType.BUSH || current == TileType.GRASS)) {
+            if (allowSidewaysExtend && moveDir != 0 && current == TileType.BUSH) {
                 int extCol = col + (moveDir > 0 ? 1 : -1);
                 if (extCol >= 0 && extCol < cols && grid[row][extCol] == TileType.AIR && !isOccupiedByClosedGate(extCol, row)) {
-                    grid[row][extCol] = current;
+                    grid[row][extCol] = TileType.BUSH;
                     return new ReactionOutcome(Reaction.GRASS_EXTENDED, extCol, row);
                 }
             }
