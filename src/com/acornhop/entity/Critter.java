@@ -79,6 +79,7 @@ public final class Critter extends Entity {
     private double stamina = MAX_MOUNT_STAMINA;
     private boolean lowStaminaWarned;
     private double hurtFlashTimer;
+    private double happyChirpTimer;
     private boolean tamed;
     private boolean mounted;
     private boolean parkedOnPlate;
@@ -134,6 +135,35 @@ public final class Critter extends Entity {
     public ElementType getElement() { return element; }
     public int getHp() { return hp; }
     public int getAllyHp() { return allyHp; }
+    public boolean isDamaged() { return tamed && active && allyHp < MAX_ALLY_HP; }
+    public boolean isExhausted() { return tamed && active && stamina < MAX_MOUNT_STAMINA - 0.15; }
+    public boolean needsCare() { return tamed && active && !mounted && (isDamaged() || isExhausted()); }
+    public boolean isHappyChirping() { return happyChirpTimer > 0; }
+
+    /**
+     * Feeds a tossed Acorn to this tamed Robo-Bug ally:
+     * restores +1 Ally HP (up to {@link #MAX_ALLY_HP}), refreshes riding stamina (+50%),
+     * and plays a joyful chirp & hop animation! Returns true if Ally HP increased.
+     */
+    public boolean feedAcorn() {
+        if (!tamed || !active) {
+            return false;
+        }
+        boolean healedHp = allyHp < MAX_ALLY_HP;
+        if (healedHp) {
+            allyHp++;
+        }
+        stamina = Math.min(MAX_MOUNT_STAMINA, stamina + MAX_MOUNT_STAMINA * 0.55);
+        if (stamina > 1.4) {
+            lowStaminaWarned = false;
+        }
+        happyChirpTimer = 1.25;
+        tameFlashTimer = 0.45;
+        if (variant != Variant.FLYER && !mounted && !parkedOnPlate) {
+            vy = -135.0;
+        }
+        return healedHp;
+    }
     public double getStamina() { return stamina; }
     public double getStaminaRatio() { return Math.max(0.0, Math.min(1.0, stamina / MAX_MOUNT_STAMINA)); }
     public boolean isTamed() { return tamed; }
@@ -274,6 +304,7 @@ public final class Critter extends Entity {
         this.animTime += dt;
         if (tameFlashTimer > 0) tameFlashTimer = Math.max(0, tameFlashTimer - dt);
         if (hurtFlashTimer > 0) hurtFlashTimer = Math.max(0, hurtFlashTimer - dt);
+        if (happyChirpTimer > 0) happyChirpTimer = Math.max(0, happyChirpTimer - dt);
         this.x = riderCenterX - width * 0.5;
         this.y = riderBottomY - height;
         this.movingLeft = riderFacingLeft;
@@ -341,6 +372,7 @@ public final class Critter extends Entity {
         animTime += dt;
         if (tameFlashTimer > 0) tameFlashTimer = Math.max(0, tameFlashTimer - dt);
         if (hurtFlashTimer > 0) hurtFlashTimer = Math.max(0, hurtFlashTimer - dt);
+        if (happyChirpTimer > 0) happyChirpTimer = Math.max(0, happyChirpTimer - dt);
         if (battleCooldown > 0) battleCooldown = Math.max(0, battleCooldown - dt);
 
         if (vineTrapTimer > 0) {
@@ -656,12 +688,18 @@ public final class Critter extends Entity {
         int drawX = (int) Math.round(x) - camX - 1;
         int hoverBob = (variant == Variant.WATER_STRIDER && !mounted && !isVineWrapped())
             ? (int) Math.round(Math.sin(animTime * 5.0) * 1.0) : 0;
+        int chirpHop = (happyChirpTimer > 0 && !mounted)
+            ? (int) Math.round(Math.abs(Math.sin(animTime * 15.0)) * 3.5) : 0;
         // Subtle shake in the last 0.8s right before breaking out of vines
         int vineWiggle = (vineTrapTimer > 0 && vineTrapTimer < 0.8)
             ? (((int) (animTime * 28) % 2 == 0) ? -1 : 1) : 0;
-        int drawY = (int) Math.round(y) - camY - 3 + hoverBob;
+        int drawY = (int) Math.round(y) - camY - 3 + hoverBob - chirpHop;
 
-        if (tamed || tameFlashTimer > 0) {
+        if (happyChirpTimer > 0) {
+            int pulse = (int) Math.round(Math.sin(animTime * 16.0) * 1.5);
+            g.setColor(new Color(255, 224, 102, 115));
+            g.fillOval(drawX - 3 - pulse, drawY - 1 - pulse, 22 + pulse * 2, 18 + pulse * 2);
+        } else if (tamed || tameFlashTimer > 0) {
             int alpha = tameFlashTimer > 0 ? 120 : 52;
             g.setColor(new Color(255, 130, 210, alpha));
             g.fillOval(drawX - 1, drawY + 1, 18, 15);
@@ -687,26 +725,30 @@ public final class Critter extends Entity {
         if (tamed && !mounted) {
             int heartBob = (int) Math.round(Math.sin(animTime * 5.0) * 1.6);
             g.drawImage(sprites.miniHeart.image(), drawX + 5, drawY - 4 + heartBob, null);
+
+            // Happy chirp music note & extra rising heart after eating an Acorn!
+            if (happyChirpTimer > 0) {
+                double progress = 1.0 - (happyChirpTimer / 1.25);
+                int noteX = drawX + 12 + (int) Math.round(Math.sin(animTime * 11.0) * 2.0);
+                int noteY = drawY - 5 - (int) Math.round(progress * 9.0);
+                renderChirpNote(g, noteX, noteY);
+                g.drawImage(sprites.miniHeart.image(), drawX - 2, drawY - 4 - (int) Math.round(progress * 7.0), null);
+            }
+
             // Show cool-off stamina bar while resting & recovering
+            int pipY = drawY + 15;
             if (stamina < MAX_MOUNT_STAMINA - 0.02) {
-                renderStaminaBar(g, drawX + 1, drawY + 15);
+                renderStaminaBar(g, drawX + 1, pipY);
+                pipY += 4;
+            }
+            // Show Ally HP pips on foot whenever damaged or just healed so the player can see when to feed an acorn!
+            if (allyHp < MAX_ALLY_HP || happyChirpTimer > 0) {
+                renderAllyHpPips(g, drawX + 1, pipY);
             }
         } else if (tamed && mounted) {
             // Live riding stamina bar + remaining Ally HP pips right beneath the mount!
             renderStaminaBar(g, drawX + 1, drawY + 15);
-            for (int i = 0; i < MAX_ALLY_HP; i++) {
-                int hx = drawX + 1 + i * 5;
-                int hy = drawY + 19;
-                if (i < allyHp) {
-                    g.setColor(Palette.OUTLINE);
-                    g.fillRect(hx - 1, hy - 1, 5, 5);
-                    g.setColor(Palette.TAME_PINK);
-                    g.fillRect(hx, hy, 3, 3);
-                } else {
-                    g.setColor(Palette.OUTLINE);
-                    g.fillRect(hx, hy, 3, 3);
-                }
-            }
+            renderAllyHpPips(g, drawX + 1, drawY + 19);
         } else if (!tamed && tameProgress > 0) {
             int startX = drawX + 1;
             int pipY = drawY - 5;
@@ -741,5 +783,32 @@ public final class Critter extends Entity {
             g.setColor(barColor);
             g.fillRect(bx + 1, by + 1, fillW, 1);
         }
+    }
+
+    private void renderAllyHpPips(Graphics2D g, int startX, int hy) {
+        for (int i = 0; i < MAX_ALLY_HP; i++) {
+            int hx = startX + i * 5;
+            if (i < allyHp) {
+                g.setColor(Palette.OUTLINE);
+                g.fillRect(hx - 1, hy - 1, 5, 5);
+                g.setColor(happyChirpTimer > 0 ? Palette.TEXT_GOLD : Palette.TAME_PINK);
+                g.fillRect(hx, hy, 3, 3);
+            } else {
+                g.setColor(Palette.OUTLINE);
+                g.fillRect(hx, hy, 3, 3);
+            }
+        }
+    }
+
+    /** Draws a tiny crisp pixel-art eighth-note ('♪') for the ally's happy chirp animation! */
+    private static void renderChirpNote(Graphics2D g, int x, int y) {
+        g.setColor(Palette.OUTLINE);
+        g.fillRect(x - 1, y + 3, 5, 4);
+        g.fillRect(x + 2, y - 1, 3, 6);
+        g.fillRect(x + 3, y - 1, 4, 3);
+        g.setColor(Palette.TEXT_GOLD);
+        g.fillRect(x, y + 4, 3, 2);
+        g.fillRect(x + 3, y, 1, 5);
+        g.fillRect(x + 4, y, 2, 1);
     }
 }
