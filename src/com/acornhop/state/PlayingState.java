@@ -1,6 +1,7 @@
 package com.acornhop.state;
 
 import com.acornhop.core.Camera;
+import com.acornhop.core.ElementType;
 import com.acornhop.core.InputState;
 import com.acornhop.core.TamingStats;
 import com.acornhop.entity.AcornTreat;
@@ -340,7 +341,7 @@ public final class PlayingState implements GameState {
                 if (healedHp) {
                     showBanner(
                         "Fed " + ally.getVariant().displayName() + "! (+1 Ally HP)",
-                        "Ally HP: " + ally.getAllyHp() + "/" + Critter.MAX_ALLY_HP + " · Stamina refreshed!",
+                        "Ally HP: " + ally.formatAllyHp() + "/" + Critter.MAX_ALLY_HP + " · Stamina refreshed!",
                         1.8
                     );
                 } else {
@@ -676,7 +677,7 @@ public final class PlayingState implements GameState {
                 ctx.sound().playHurt();
                 camera.triggerShake(1.8, 0.12);
                 Particle.spawnSparkles(particles, rng, player.getCenterX(), player.getY() + player.getHeight(), Palette.TEXT_CORAL, 10);
-                int hpLeft = player.isMounted() ? player.getMountedAlly().getAllyHp() : 0;
+                String hpLeft = player.isMounted() ? player.getMountedAlly().formatAllyHp() : "0";
                 showBanner(
                     "Ally Tired! (-1 HP, " + hpLeft + "/" + Critter.MAX_ALLY_HP + " left)",
                     "Hop off [S] so your ally can cool off!",
@@ -1125,25 +1126,93 @@ public final class PlayingState implements GameState {
 
     private void resolveAllyBattles() {
         for (Critter ally : critters) {
-            if (!ally.canAttackWild()) {
+            if (!ally.isActive() || !ally.isTamed() || ally.isMounted()) {
                 continue;
             }
-            for (Critter foe : critters) {
-                if (foe == ally || !foe.isActive() || foe.isTamed() || foe.getTameProgress() > 0) {
+
+            // 1. Active ally engages a wild foe (defeats foe, taking 0.5 HP or 1.0 HP on type disadvantage unless foe is vine-wrapped!)
+            if (ally.canAttackWild()) {
+                boolean fought = false;
+                for (Critter foe : critters) {
+                    if (foe == ally || !foe.isActive() || foe.isTamed() || foe.getTameProgress() > 0) {
+                        continue;
+                    }
+                    if (ally.intersects(foe)) {
+                        boolean wrapped = foe.isVineWrapped();
+                        ElementType foeElem = foe.getElement();
+                        double foeCx = foe.getCenterX();
+                        foe.setActive(false);
+                        ally.onBattleVictory();
+                        ctx.sound().playStomp();
+                        camera.triggerShake(1.3, 0.10);
+                        Particle.spawnSparkles(particles, rng, foeCx, foe.getCenterY(), Palette.TAME_PINK, 10);
+                        Particle.spawnSparkles(particles, rng, foeCx, foe.getCenterY(), Palette.TEXT_GOLD, 6);
+                        Particle.spawnLeaves(particles, rng, foeCx, foe.getCenterY(), 6);
+                        maybeDropFromDefeatedFoe(foe.getX(), foe.getY());
+                        if (!wrapped) {
+                            Critter.AllyDamageResult dmg = ally.takeAllyCombatDamage(foeElem, foeCx);
+                            handleAllyDamageFeedback(ally, dmg, foeElem);
+                        }
+                        fought = true;
+                        break;
+                    }
+                }
+                if (fought || !ally.isActive()) {
                     continue;
                 }
-                if (ally.intersects(foe)) {
-                    foe.setActive(false);
-                    ally.onBattleVictory();
-                    ctx.sound().playStomp();
-                    camera.triggerShake(1.3, 0.10);
-                    Particle.spawnSparkles(particles, rng, foe.getCenterX(), foe.getCenterY(), Palette.TAME_PINK, 10);
-                    Particle.spawnSparkles(particles, rng, foe.getCenterX(), foe.getCenterY(), Palette.TEXT_GOLD, 6);
-                    Particle.spawnLeaves(particles, rng, foe.getCenterX(), foe.getCenterY(), 6);
-                    maybeDropFromDefeatedFoe(foe.getX(), foe.getY());
-                    break;
+            }
+
+            // 2. Wild foe direct contact attack against an unmounted tamed ally (0.5 HP, or 1.0 HP with type advantage!)
+            if (!ally.isDamageInvulnerable()) {
+                for (Critter foe : critters) {
+                    if (foe == ally || !foe.isActive() || foe.isTamed() || foe.isVineWrapped()) {
+                        continue;
+                    }
+                    if (ally.intersects(foe)) {
+                        Critter.AllyDamageResult dmg = ally.takeAllyCombatDamage(foe.getElement(), foe.getCenterX());
+                        handleAllyDamageFeedback(ally, dmg, foe.getElement());
+                        break;
+                    }
                 }
             }
+
+            // 3. Elemental fire/magma hazards damage unmounted tamed allies (0.5 HP, or 1.0 HP vs Grass allies!)
+            if (ally.isActive() && !ally.isDamageInvulnerable()) {
+                int col = (int) Math.floor(ally.getCenterX() / TileMap.TILE_SIZE);
+                int midRow = (int) Math.floor(ally.getCenterY() / TileMap.TILE_SIZE);
+                int footRow = (int) Math.floor((ally.getY() + ally.getHeight() - 1) / TileMap.TILE_SIZE);
+                if (tileMap.isHazardAt(col, midRow) || tileMap.isHazardAt(col, footRow)) {
+                    Critter.AllyDamageResult dmg = ally.takeAllyCombatDamage(ElementType.FIRE, ally.getCenterX() + 6);
+                    handleAllyDamageFeedback(ally, dmg, ElementType.FIRE);
+                }
+            }
+        }
+    }
+
+    private void handleAllyDamageFeedback(Critter ally, Critter.AllyDamageResult dmg, ElementType attackElem) {
+        if (!dmg.tookDamage()) {
+            return;
+        }
+        Color spark = (attackElem != null) ? attackElem.particleColor() : Palette.TEXT_CORAL;
+        Particle.spawnSparkles(particles, rng, ally.getCenterX(), ally.getCenterY(), spark, dmg.typeAdvantage() ? 12 : 7);
+        if (dmg.defeated()) {
+            ctx.sound().playHurt();
+            camera.triggerShake(2.2, 0.16);
+            Particle.spawnLeaves(particles, rng, ally.getCenterX(), ally.getCenterY(), 12);
+            showBanner(
+                ally.getVariant().displayName() + " Defeated in Battle!",
+                "Feed damaged allies Acorns [D] to heal +1 HP!",
+                2.2
+            );
+        } else if (dmg.typeAdvantage()) {
+            ctx.sound().playHurt();
+            camera.triggerShake(1.6, 0.12);
+            Particle.spawnSparkles(particles, rng, ally.getCenterX(), ally.getCenterY(), Palette.TEXT_CORAL, 8);
+            showBanner(
+                ally.getVariant().displayName() + " Type Weakness! (-1 HP)",
+                "Ally HP: " + ally.formatAllyHp() + "/" + Critter.MAX_ALLY_HP + " · Feed Acorn [D] to heal!",
+                1.9
+            );
         }
     }
 
@@ -1183,9 +1252,12 @@ public final class PlayingState implements GameState {
             return;
         }
 
-        // 1. Boss plasma bolts & floor shockwaves vs Player
+        // 1. Boss plasma bolts & floor shockwaves vs Player & unmounted tamed allies
         for (ClockworkQueen.BossBolt bolt : boss.getBolts()) {
-            if (bolt.isActive() && !player.isInvulnerable() && player.intersects(bolt)) {
+            if (!bolt.isActive()) {
+                continue;
+            }
+            if (!player.isInvulnerable() && player.intersects(bolt)) {
                 bolt.setActive(false);
                 if (player.takeCozyBump(bolt.getCenterX())) {
                     ctx.sound().playHurt();
@@ -1194,6 +1266,15 @@ public final class PlayingState implements GameState {
                     if (player.getHearts() <= 0) {
                         handleHeroLastHeartDefeat();
                     }
+                }
+                continue;
+            }
+            for (Critter ally : critters) {
+                if (ally.isActive() && ally.isTamed() && !ally.isMounted() && !ally.isDamageInvulnerable() && ally.intersects(bolt)) {
+                    bolt.setActive(false);
+                    Critter.AllyDamageResult dmg = ally.takeAllyCombatDamage(bolt.getElement(), bolt.getCenterX());
+                    handleAllyDamageFeedback(ally, dmg, bolt.getElement());
+                    break;
                 }
             }
         }
@@ -1986,7 +2067,7 @@ public final class PlayingState implements GameState {
         Color rightColor = Palette.TEXT_CREAM;
         if (player.isMounted()) {
             Critter mount = player.getMountedAlly();
-            rightInfo = "[S]" + mount.getVariant().mountTag() + " HP:" + mount.getAllyHp() + "/" + Critter.MAX_ALLY_HP;
+            rightInfo = "[S]" + mount.getVariant().mountTag() + " HP:" + mount.formatAllyHp() + "/" + Critter.MAX_ALLY_HP;
             rightColor = mount.getStaminaRatio() <= 0.25 ? Palette.TEXT_CORAL : Palette.TAME_PINK;
         } else if (findNearestFeedableAlly() != null) {
             if (totalAcorns > 0) {

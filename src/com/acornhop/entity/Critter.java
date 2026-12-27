@@ -52,6 +52,8 @@ public final class Critter extends Entity {
     public static final int MAX_TAME_POINTS = 3;
     public static final int MAX_WILD_HP = 2;
     public static final int MAX_ALLY_HP = 3;
+    public static final double ALLY_BASE_DAMAGE = 0.5;
+    public static final double ALLY_ADVANTAGE_DAMAGE = 1.0;
     public static final double MAX_MOUNT_STAMINA = 5.0;
     public static final double STAMINA_REGEN_RATE = 2.0; // Full cool-off in 2.5s while dismounted
 
@@ -74,8 +76,13 @@ public final class Critter extends Entity {
     private double animTime;
     private double wildHopTimer;
 
+    public record AllyDamageResult(boolean tookDamage, double damageTaken, boolean typeAdvantage, boolean defeated) {
+        public static final AllyDamageResult NONE = new AllyDamageResult(false, 0.0, false, false);
+    }
+
     private int hp = MAX_WILD_HP;
-    private int allyHp = MAX_ALLY_HP;
+    private int allyHalfHp = MAX_ALLY_HP * 2; // Exact 0.5 HP increments (0..6 -> 0.0..3.0 HP)
+    private double allyDamageInvuln;
     private double stamina = MAX_MOUNT_STAMINA;
     private boolean lowStaminaWarned;
     private double hurtFlashTimer;
@@ -126,7 +133,7 @@ public final class Critter extends Entity {
         Critter ally = new Critter(spawnX, spawnY, variant, element);
         ally.tamed = true;
         ally.tameProgress = MAX_TAME_POINTS;
-        ally.allyHp = MAX_ALLY_HP;
+        ally.allyHalfHp = MAX_ALLY_HP * 2;
         ally.stamina = MAX_MOUNT_STAMINA;
         return ally;
     }
@@ -134,24 +141,28 @@ public final class Critter extends Entity {
     public Variant getVariant() { return variant; }
     public ElementType getElement() { return element; }
     public int getHp() { return hp; }
-    public int getAllyHp() { return allyHp; }
-    public boolean isDamaged() { return tamed && active && allyHp < MAX_ALLY_HP; }
+    public double getAllyHp() { return allyHalfHp * 0.5; }
+    public String formatAllyHp() {
+        return (allyHalfHp % 2 == 0) ? String.valueOf(allyHalfHp / 2) : (allyHalfHp / 2) + ".5";
+    }
+    public boolean isDamaged() { return tamed && active && allyHalfHp < MAX_ALLY_HP * 2; }
+    public boolean isDamageInvulnerable() { return allyDamageInvuln > 0; }
     public boolean isExhausted() { return tamed && active && stamina < MAX_MOUNT_STAMINA - 0.15; }
     public boolean needsCare() { return tamed && active && !mounted && (isDamaged() || isExhausted()); }
     public boolean isHappyChirping() { return happyChirpTimer > 0; }
 
     /**
      * Feeds a tossed Acorn to this tamed Robo-Bug ally:
-     * restores +1 Ally HP (up to {@link #MAX_ALLY_HP}), refreshes riding stamina (+50%),
+     * restores +1.0 Ally HP (up to {@link #MAX_ALLY_HP}), refreshes riding stamina (+55%),
      * and plays a joyful chirp & hop animation! Returns true if Ally HP increased.
      */
     public boolean feedAcorn() {
         if (!tamed || !active) {
             return false;
         }
-        boolean healedHp = allyHp < MAX_ALLY_HP;
+        boolean healedHp = allyHalfHp < MAX_ALLY_HP * 2;
         if (healedHp) {
-            allyHp++;
+            allyHalfHp = Math.min(MAX_ALLY_HP * 2, allyHalfHp + 2);
         }
         stamina = Math.min(MAX_MOUNT_STAMINA, stamina + MAX_MOUNT_STAMINA * 0.55);
         if (stamina > 1.4) {
@@ -163,6 +174,37 @@ public final class Critter extends Entity {
             vy = -135.0;
         }
         return healedHp;
+    }
+
+    /**
+     * Applies direct combat or elemental hazard damage to this tamed ally:
+     *  - Standard hit: 0.5 HP (1 half-HP)
+     *  - Type-advantage hit (attackerElement > ally element): 1.0 HP (2 half-HP)
+     */
+    public AllyDamageResult takeAllyCombatDamage(ElementType attackerElement, double sourceCenterX) {
+        if (!tamed || !active || mounted || allyDamageInvuln > 0) {
+            return AllyDamageResult.NONE;
+        }
+        boolean advantage = attackerElement != null && attackerElement.isStrongAgainst(this.element);
+        int halfDmg = advantage ? 2 : 1;
+        allyHalfHp = Math.max(0, allyHalfHp - halfDmg);
+        allyDamageInvuln = 1.05;
+        hurtFlashTimer = 0.36;
+
+        if (!parkedOnPlate) {
+            vx = (getCenterX() < sourceCenterX) ? -68.0 : 68.0;
+            if (variant != Variant.FLYER) {
+                vy = -125.0;
+            }
+        }
+
+        boolean defeated = allyHalfHp <= 0;
+        if (defeated) {
+            active = false;
+            mounted = false;
+            parkedOnPlate = false;
+        }
+        return new AllyDamageResult(true, halfDmg * 0.5, advantage, defeated);
     }
     public double getStamina() { return stamina; }
     public double getStaminaRatio() { return Math.max(0.0, Math.min(1.0, stamina / MAX_MOUNT_STAMINA)); }
@@ -305,6 +347,7 @@ public final class Critter extends Entity {
         if (tameFlashTimer > 0) tameFlashTimer = Math.max(0, tameFlashTimer - dt);
         if (hurtFlashTimer > 0) hurtFlashTimer = Math.max(0, hurtFlashTimer - dt);
         if (happyChirpTimer > 0) happyChirpTimer = Math.max(0, happyChirpTimer - dt);
+        if (allyDamageInvuln > 0) allyDamageInvuln = Math.max(0, allyDamageInvuln - dt);
         this.x = riderCenterX - width * 0.5;
         this.y = riderBottomY - height;
         this.movingLeft = riderFacingLeft;
@@ -315,10 +358,10 @@ public final class Critter extends Entity {
             return MountTickEvent.LOW_STAMINA_WARN;
         }
         if (stamina <= 0.0) {
-            allyHp = Math.max(0, allyHp - 1);
+            allyHalfHp = Math.max(0, allyHalfHp - 2);
             hurtFlashTimer = 0.40;
             lowStaminaWarned = false;
-            if (allyHp <= 0) {
+            if (allyHalfHp <= 0) {
                 stamina = 0.0;
                 mounted = false;
                 active = false;
@@ -352,7 +395,8 @@ public final class Critter extends Entity {
             }
             tameProgress = MAX_TAME_POINTS;
             tamed = true;
-            allyHp = MAX_ALLY_HP;
+            allyHalfHp = MAX_ALLY_HP * 2;
+            allyDamageInvuln = 0;
             stamina = MAX_MOUNT_STAMINA;
             lowStaminaWarned = false;
             vineTrapTimer = 0; // Release vines as soon as it becomes your friend!
@@ -373,6 +417,7 @@ public final class Critter extends Entity {
         if (tameFlashTimer > 0) tameFlashTimer = Math.max(0, tameFlashTimer - dt);
         if (hurtFlashTimer > 0) hurtFlashTimer = Math.max(0, hurtFlashTimer - dt);
         if (happyChirpTimer > 0) happyChirpTimer = Math.max(0, happyChirpTimer - dt);
+        if (allyDamageInvuln > 0) allyDamageInvuln = Math.max(0, allyDamageInvuln - dt);
         if (battleCooldown > 0) battleCooldown = Math.max(0, battleCooldown - dt);
 
         if (vineTrapTimer > 0) {
@@ -742,7 +787,7 @@ public final class Critter extends Entity {
                 pipY += 4;
             }
             // Show Ally HP pips on foot whenever damaged or just healed so the player can see when to feed an acorn!
-            if (allyHp < MAX_ALLY_HP || happyChirpTimer > 0) {
+            if (allyHalfHp < MAX_ALLY_HP * 2 || happyChirpTimer > 0) {
                 renderAllyHpPips(g, drawX + 1, pipY);
             }
         } else if (tamed && mounted) {
@@ -788,11 +833,20 @@ public final class Critter extends Entity {
     private void renderAllyHpPips(Graphics2D g, int startX, int hy) {
         for (int i = 0; i < MAX_ALLY_HP; i++) {
             int hx = startX + i * 5;
-            if (i < allyHp) {
+            int remHalf = allyHalfHp - i * 2;
+            if (remHalf >= 2) {
                 g.setColor(Palette.OUTLINE);
                 g.fillRect(hx - 1, hy - 1, 5, 5);
                 g.setColor(happyChirpTimer > 0 ? Palette.TEXT_GOLD : Palette.TAME_PINK);
                 g.fillRect(hx, hy, 3, 3);
+            } else if (remHalf == 1) {
+                // Crisp half-pip (0.5 HP): bright left half + dark right half!
+                g.setColor(Palette.OUTLINE);
+                g.fillRect(hx - 1, hy - 1, 5, 5);
+                g.setColor(Palette.TEXT_CORAL);
+                g.fillRect(hx, hy, 2, 3);
+                g.setColor(new Color(48, 30, 56));
+                g.fillRect(hx + 2, hy, 1, 3);
             } else {
                 g.setColor(Palette.OUTLINE);
                 g.fillRect(hx, hy, 3, 3);
