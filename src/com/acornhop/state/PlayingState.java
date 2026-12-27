@@ -141,6 +141,7 @@ public final class PlayingState implements GameState {
     private int lastAimY;
 
     private boolean paused;
+    private final FireflyUpgradeOverlay upgradeOverlay = new FireflyUpgradeOverlay();
     private double bannerTimer;
     private String bannerTitle = "";
     private String bannerSubtitle = "";
@@ -183,7 +184,7 @@ public final class PlayingState implements GameState {
         this.respawnPoint = tileMap.getSpawnPoint();
         this.lastVisitedPole = null;
         this.preferredAlly = null;
-        this.player = new Player(respawnPoint.x, respawnPoint.y);
+        this.player = new Player(respawnPoint.x, respawnPoint.y, ctx.maxHearts());
         this.collectibles = tileMap.createCollectibles();
         this.critters = tileMap.createCritters();
         this.lightPoles = tileMap.createLightPoles();
@@ -428,9 +429,25 @@ public final class PlayingState implements GameState {
 
     @Override
     public void update(double dt, InputState input) {
+        if (upgradeOverlay.isOpen()) {
+            FireflyUpgradeOverlay.Outcome out = upgradeOverlay.update(dt, input, ctx);
+            if (out == FireflyUpgradeOverlay.Outcome.MAX_HEART_UPGRADED) {
+                player.upgradeMaxHearts(ctx.maxHearts());
+                camera.triggerShake(1.6, 0.14);
+                Particle.spawnSparkles(particles, rng, player.getCenterX(), player.getCenterY(), Palette.TEXT_CORAL, 14);
+                Particle.spawnSparkles(particles, rng, player.getCenterX(), player.getCenterY(), Palette.TEXT_GOLD, 12);
+            }
+            return;
+        }
         if (input.isPauseJustPressed()) {
             paused = !paused;
             clearAttackCharges();
+            return;
+        }
+        if (!paused && input.isUpgradeMenuJustPressed()) {
+            clearAttackCharges();
+            upgradeOverlay.open();
+            ctx.sound().playAcorn();
             return;
         }
         if (input.isMuteJustPressed()) {
@@ -725,10 +742,22 @@ public final class PlayingState implements GameState {
                         Particle.spawnSparkles(particles, rng, item.getCenterX(), item.getCenterY(), Palette.SPARKLE_GOLD, 8);
                     }
                     case FIREFLY_JAR -> {
+                        boolean wasReady = ctx.canAffordHeartUpgrade();
                         levelFireflies++;
                         totalFireflies++;
-                        ctx.sound().playFirefly();
+                        ctx.addFireflyJar();
                         Particle.spawnSparkles(particles, rng, item.getCenterX(), item.getCenterY(), Palette.FIREFLY_CORE, 14);
+                        if (!wasReady && ctx.canAffordHeartUpgrade()) {
+                            ctx.sound().playTameUpgrade();
+                            Particle.spawnSparkles(particles, rng, player.getCenterX(), player.getCenterY(), Palette.TEXT_GOLD, 16);
+                            showBanner(
+                                "10 Firefly Jars Collected!",
+                                "Press [U] anytime to claim +1 Max Heart!",
+                                2.8
+                            );
+                        } else {
+                            ctx.sound().playFirefly();
+                        }
                     }
                     case TAMING_CRYSTAL -> {
                         TamingStats before = TamingStats.forCrystals(tamingCrystals);
@@ -1860,9 +1889,12 @@ public final class PlayingState implements GameState {
             renderBanner(g, w, h);
         }
 
-        // 6. Pause overlay
+        // 6. Pause & Firefly Upgrade overlays
         if (paused) {
             renderPauseOverlay(g, w, h);
+        }
+        if (upgradeOverlay.isOpen()) {
+            upgradeOverlay.render(g, ctx, w, h);
         }
     }
 
@@ -1872,43 +1904,61 @@ public final class PlayingState implements GameState {
         g.setColor(new Color(255, 224, 130, 120));
         g.drawLine(0, 17, w, 17);
 
-        // 5 Hearts (top-left, crisp 10px spacing)
-        for (int i = 0; i < player.getMaxHearts(); i++) {
-            var heart = i < player.getHearts() ? ctx.sprites().heartFull : ctx.sprites().heartEmpty;
-            g.drawImage(heart.image(), 4 + i * 10, 4, null);
+        // Hearts (5 full-size in 1 row; 6..10 in a crisp 2-row stack so it never crowds the HUD!)
+        int maxH = player.getMaxHearts();
+        if (maxH <= 5) {
+            for (int i = 0; i < maxH; i++) {
+                var heart = i < player.getHearts() ? ctx.sprites().heartFull : ctx.sprites().heartEmpty;
+                g.drawImage(heart.image(), 4 + i * 10, 4, null);
+            }
+        } else {
+            for (int i = 0; i < maxH; i++) {
+                var heart = i < player.getHearts() ? ctx.sprites().heartFull : ctx.sprites().heartEmpty;
+                int hx = 4 + (i % 5) * 9;
+                int hy = (i < 5) ? 2 : 9;
+                g.drawImage(heart.image(), hx, hy, 8, 6, null);
+            }
         }
 
         // Lives counter (shimmery Silver-Orb icon + xLives)
         g.setFont(HUD_FONT);
-        g.drawImage(ctx.sprites().miniExtraLife.image(), 58, 5, null);
+        g.drawImage(ctx.sprites().miniExtraLife.image(), 55, 5, null);
         Color lifeColor = ctx.lives() <= 1 ? Palette.TEXT_CORAL : new Color(0xE4F1F8);
-        drawShadowText(g, "x" + ctx.lives(), 66, 12, lifeColor);
+        drawShadowText(g, "x" + ctx.lives(), 63, 12, lifeColor);
 
         // Light Poles remaining (MAIN GOAL!) — or Fox Quest (1-1) / Boss Arena (1-10)!
         if (tileMap.getLevelData().foxTutorialOnly()) {
-            g.drawImage(ctx.sprites().miniHeart.image(), 83, 6, null);
-            drawShadowText(g, "Frog", 91, 12, Palette.TEXT_MINT);
+            g.drawImage(ctx.sprites().miniHeart.image(), 78, 6, null);
+            drawShadowText(g, "Frog", 86, 12, Palette.TEXT_MINT);
         } else if (tileMap.getLevelData().bossStage()) {
             boolean done = (boss == null || boss.isDefeated());
-            g.drawImage(done ? ctx.sprites().miniLightPoleOff.image() : ctx.sprites().miniFirefly.image(), 83, 5, null);
-            drawShadowText(g, done ? "WIN!" : "BOSS", 91, 12, done ? Palette.TEXT_MINT : Palette.TEXT_CORAL);
+            g.drawImage(done ? ctx.sprites().miniLightPoleOff.image() : ctx.sprites().miniFirefly.image(), 78, 6, null);
+            drawShadowText(g, done ? "WIN!" : "BOSS", 87, 12, done ? Palette.TEXT_MINT : Palette.TEXT_CORAL);
         } else {
             int litCount = countLitPoles();
             int totalPoles = lightPoles.size();
             var poleIcon = litCount > 0 ? ctx.sprites().miniLightPoleOn : ctx.sprites().miniLightPoleOff;
-            g.drawImage(poleIcon.image(), 83, 5, null);
-            drawShadowText(g, litCount + "/" + totalPoles, 92, 12, litCount == 0 ? Palette.TEXT_MINT : Palette.TEXT_GOLD);
+            g.drawImage(poleIcon.image(), 78, 5, null);
+            drawShadowText(g, litCount + "/" + totalPoles, 87, 12, litCount == 0 ? Palette.TEXT_MINT : Palette.TEXT_GOLD);
         }
 
-        g.drawImage(ctx.sprites().miniAcorn.image(), 115, 5, null);
-        drawShadowText(g, String.valueOf(totalAcorns), 124, 12, Palette.TEXT_CREAM);
+        g.drawImage(ctx.sprites().miniAcorn.image(), 109, 5, null);
+        drawShadowText(g, String.valueOf(totalAcorns), 118, 12, Palette.TEXT_CREAM);
+
+        // Spendable Firefly Jars (pulses gold when >= 10 Jars ready to claim +1 Max Heart via [U]!)
+        boolean upgradeReady = ctx.canAffordHeartUpgrade();
+        g.drawImage(ctx.sprites().miniFirefly.image(), 130, 6, null);
+        Color jarColor = upgradeReady
+            ? ((((int) (frogAnimTime * 6.0) % 2) == 0) ? Palette.TEXT_GOLD : Color.WHITE)
+            : Palette.FIREFLY_CORE;
+        drawShadowText(g, String.valueOf(ctx.fireflyJars()), 139, 12, jarColor);
 
         // Ally Taming Slots (1..3 unlocked via crystals) + Crystal counter
         TamingStats taming = TamingStats.forCrystals(tamingCrystals);
         List<Critter> activeAllyList = getActiveAllies();
         int activeAllies = activeAllyList.size();
         Critter highlightedAlly = player.isMounted() ? player.getMountedAlly() : preferredAlly;
-        int slotStartX = 140;
+        int slotStartX = 154;
         for (int i = 0; i < TamingStats.MAX_SLOTS_CAP; i++) {
             int sx = slotStartX + i * 7;
             if (i < activeAllies) {
@@ -1927,10 +1977,10 @@ public final class PlayingState implements GameState {
             }
         }
 
-        g.drawImage(ctx.sprites().miniCrystal.image(), 164, 5, null);
-        drawShadowText(g, String.valueOf(tamingCrystals), 173, 12, Palette.TEXT_VIOLET);
+        g.drawImage(ctx.sprites().miniCrystal.image(), 177, 5, null);
+        drawShadowText(g, String.valueOf(tamingCrystals), 185, 12, Palette.TEXT_VIOLET);
 
-        // Mount ability / Fox power / ride prompt (right)
+        // Mount ability / Fox power / ride / upgrade prompt (right)
         g.setFont(SMALL_FONT);
         String rightInfo;
         Color rightColor = Palette.TEXT_CREAM;
@@ -1946,6 +1996,9 @@ public final class PlayingState implements GameState {
                 rightInfo = "[S]Ride! (0 Acorns)";
                 rightColor = Palette.TEXT_MINT;
             }
+        } else if (upgradeReady) {
+            rightInfo = "[U]Upgrade! (+1 Heart)";
+            rightColor = Palette.TEXT_GOLD;
         } else if (findNearestMountableAlly() != null) {
             rightInfo = (ctx.heroKind() == SpriteBank.HeroKind.FOX)
                 ? "[S]Ride! [F]Fire [D]Tame"
@@ -2030,7 +2083,7 @@ public final class PlayingState implements GameState {
         drawCenteredText(g, "Arrows : Move/Aim   SPACE : Jump", w / 2, y + 58, Palette.SPARKLE_GOLD);
         drawCenteredText(g, "Mid-air Down : Ground Slam (Brick/Ice)", w / 2, y + 70, Palette.WATER_MINT);
         drawCenteredText(g, "A : Switch Hero   S : Ride   W : Ally", w / 2, y + 82, Palette.TAME_PINK);
-        drawCenteredText(g, "M : Sound   E : World Map", w / 2, y + 93, Palette.TEXT_CORAL);
+        drawCenteredText(g, "U : Upgrades   M : Sound   E : Map", w / 2, y + 93, Palette.TEXT_CORAL);
     }
 
     private static void drawShadowText(Graphics2D g, String text, int x, int y, Color color) {

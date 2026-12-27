@@ -51,6 +51,7 @@ public final class WorldMapState implements GameState {
     private final List<LevelData> levels = LevelLibrary.allLevels();
     private final int[] poleCounts;
     private final Star[] stars;
+    private final FireflyUpgradeOverlay upgradeOverlay = new FireflyUpgradeOverlay();
 
     private int selectedIndex;
     private double heroX;
@@ -91,6 +92,16 @@ public final class WorldMapState implements GameState {
     @Override
     public void update(double dt, InputState input) {
         time += dt;
+
+        if (upgradeOverlay.isOpen()) {
+            upgradeOverlay.update(dt, input, ctx);
+            return;
+        }
+        if (input.isUpgradeMenuJustPressed()) {
+            upgradeOverlay.open();
+            ctx.sound().playAcorn();
+            return;
+        }
 
         int next = selectedIndex;
         if (input.isJustPressed(KeyEvent.VK_RIGHT) || input.isJustPressed(KeyEvent.VK_UP)) {
@@ -162,6 +173,9 @@ public final class WorldMapState implements GameState {
         renderHeroOnMap(g);
         renderTopHeader(g, w);
         renderBottomStageCard(g, w, h);
+        if (upgradeOverlay.isOpen()) {
+            upgradeOverlay.render(g, ctx, w, h);
+        }
     }
 
     private void renderOverworldLandscape(Graphics2D g, int w, int h) {
@@ -427,9 +441,17 @@ public final class WorldMapState implements GameState {
         g.setFont(SMALL_FONT);
         drawShadow(g, "WORLD MAP", 68, 11, Palette.TEXT_MINT);
 
-        // Show current Lives (shimmery Silver-Orb) right in the World Map top bar
-        g.drawImage(ctx.sprites().miniExtraLife.image(), 134, 4, null);
-        drawShadow(g, "x" + ctx.lives(), 143, 11, ctx.lives() <= 1 ? Palette.TEXT_CORAL : new Color(0xE4F1F8));
+        // Show current Lives (Silver-Orb) + Firefly Jars ([U] Upgrades!) right in the World Map top bar
+        g.drawImage(ctx.sprites().miniExtraLife.image(), 126, 4, null);
+        drawShadow(g, "x" + ctx.lives(), 135, 11, ctx.lives() <= 1 ? Palette.TEXT_CORAL : new Color(0xE4F1F8));
+
+        g.drawImage(ctx.sprites().miniFirefly.image(), 153, 5, null);
+        boolean upReady = ctx.canAffordHeartUpgrade();
+        String jarLabel = upReady ? (ctx.fireflyJars() + " [U]!") : String.valueOf(ctx.fireflyJars());
+        Color jarColor = upReady
+            ? ((((int) (time * 6.0) % 2) == 0) ? Palette.TEXT_GOLD : Color.WHITE)
+            : Palette.FIREFLY_CORE;
+        drawShadow(g, jarLabel, 162, 11, jarColor);
 
         String heroBadge = "[A] " + ctx.heroKind().displayName();
         FontMetrics fm = g.getFontMetrics();
@@ -475,7 +497,7 @@ public final class WorldMapState implements GameState {
         drawShadow(g, level.subtitle(), cardX + 8, cardY + 20, Palette.TEXT_CREAM);
 
         // Bottom line: crisp interactive controls hint
-        String prompt = "Arrows/1-9,0: Pick Stage   SPACE/ENTER: Play   M: Sound";
+        String prompt = "Arrows/1-9,0: Stage  U: Upgrades  SPACE: Play  M: Sound";
         drawCenteredShadow(g, prompt, w / 2, cardY + 28, Palette.TEXT_MINT);
     }
 
