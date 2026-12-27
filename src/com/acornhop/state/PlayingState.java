@@ -3,6 +3,7 @@ package com.acornhop.state;
 import com.acornhop.core.Camera;
 import com.acornhop.core.InputState;
 import com.acornhop.core.TamingStats;
+import com.acornhop.entity.AcornTreat;
 import com.acornhop.entity.ClockworkQueen;
 import com.acornhop.entity.Collectible;
 import com.acornhop.entity.Critter;
@@ -49,6 +50,7 @@ public final class PlayingState implements GameState {
     private static final double TAME_COOLDOWN = 0.42;
     private static final double HOLD_STRAIGHT_THRESHOLD = 0.22;
     private static final double MOUNT_RANGE_PX = 54.0;
+    private static final double FEED_RANGE_PX = 52.0;
 
     private record TutorialHint(int triggerCol, String title, String subtitle) {}
 
@@ -114,6 +116,7 @@ public final class PlayingState implements GameState {
     private double bossHintCooldown;
     private double allyBossCooldown;
     private final List<Projectile> projectiles = new ArrayList<>();
+    private final List<AcornTreat> acornTreats = new ArrayList<>();
     private final List<Particle> particles = new ArrayList<>();
 
     private int totalAcorns;
@@ -197,6 +200,7 @@ public final class PlayingState implements GameState {
             pole.initHiddenState(tileMap);
         }
         this.projectiles.clear();
+        this.acornTreats.clear();
         this.particles.clear();
         clearAttackCharges();
 
@@ -284,6 +288,72 @@ public final class PlayingState implements GameState {
             }
         }
         return nearest;
+    }
+
+    /**
+     * Finds the closest unmounted tamed ally within {@link #FEED_RANGE_PX} that is damaged or exhausted
+     * (prioritizing damaged allies first, and skipping allies that already have an acorn in flight).
+     */
+    private Critter findNearestFeedableAlly() {
+        Critter best = null;
+        boolean bestDamaged = false;
+        double bestDist = FEED_RANGE_PX;
+        for (Critter c : critters) {
+            if (!c.needsCare() || hasPendingTreatFor(c)) {
+                continue;
+            }
+            double d = Math.hypot(c.getCenterX() - player.getCenterX(), c.getCenterY() - player.getCenterY());
+            if (d > FEED_RANGE_PX) {
+                continue;
+            }
+            boolean damaged = c.isDamaged();
+            if (best == null || (damaged && !bestDamaged) || (damaged == bestDamaged && d < bestDist)) {
+                best = c;
+                bestDamaged = damaged;
+                bestDist = d;
+            }
+        }
+        return best;
+    }
+
+    private boolean hasPendingTreatFor(Critter ally) {
+        for (AcornTreat treat : acornTreats) {
+            if (treat.isActive() && treat.getTarget() == ally) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void updateAcornTreats(double dt) {
+        Iterator<AcornTreat> it = acornTreats.iterator();
+        while (it.hasNext()) {
+            AcornTreat treat = it.next();
+            boolean arrived = treat.update(dt, particles, rng);
+            if (arrived) {
+                Critter ally = treat.getTarget();
+                boolean healedHp = ally.feedAcorn();
+                ctx.sound().playHappyChirp();
+                Particle.spawnSparkles(particles, rng, ally.getCenterX(), ally.getCenterY() - 3, Palette.TEXT_GOLD, 12);
+                Particle.spawnSparkles(particles, rng, ally.getCenterX(), ally.getCenterY() - 3, Palette.TAME_PINK, 10);
+                if (healedHp) {
+                    showBanner(
+                        "Fed " + ally.getVariant().displayName() + "! (+1 Ally HP)",
+                        "Ally HP: " + ally.getAllyHp() + "/" + Critter.MAX_ALLY_HP + " · Stamina refreshed!",
+                        1.8
+                    );
+                } else {
+                    showBanner(
+                        "Tossed Acorn to " + ally.getVariant().displayName() + "!",
+                        "Happy chirp! Riding stamina refreshed!",
+                        1.7
+                    );
+                }
+            }
+            if (!treat.isActive()) {
+                it.remove();
+            }
+        }
     }
 
     /**
@@ -612,6 +682,7 @@ public final class PlayingState implements GameState {
         // Hero special attacks (Tap = short arc, Hold = straight shot for Fire/Water/Vine!)
         handleHeroSpecialAttacks(dt, input);
         updateProjectiles(dt);
+        updateAcornTreats(dt);
 
         // Water dunk (on foot), Fire/Magma hazard, or Pit fall:
         // Consume 5 hearts first; only on the LAST heart revive in a tamed ally's place (or spend 1 Life at last Light Pole)!
@@ -1293,9 +1364,23 @@ public final class PlayingState implements GameState {
             }
         }
 
-        // 2. Secondary slot ([E] / [K]):
-        //    Fox = Taming Orb (fires immediately in aimed direction!)
-        //    Frog = Grass Vine Shot (Up/Down/Arc/Straight!)
+        // 2. Secondary slot ([D] / [K]):
+        //    Near a damaged/exhausted ally with >= 1 Acorn: toss an Acorn (+1 Ally HP & happy chirp!)
+        //    Otherwise: Fox = Taming Orb, Frog = Grass Vine Shot!
+        if (input.isTameJustPressed() && tameCooldown <= 0 && !player.isMounted() && aimY == 0 && totalAcorns > 0) {
+            Critter feedTarget = findNearestFeedableAlly();
+            if (feedTarget != null) {
+                totalAcorns--;
+                acornTreats.add(new AcornTreat(player.getCenterX() - 3.5, player.getCenterY() - 5.0, feedTarget));
+                tameCooldown = 0.34;
+                chargingVine = false;
+                vineHoldTimer = 0;
+                player.triggerCastJuice();
+                ctx.sound().playAcornToss();
+                Particle.spawnSparkles(particles, rng, player.getCenterX(), player.getCenterY() - 2, Palette.SPARKLE_GOLD, 6);
+                return;
+            }
+        }
         if (isFox) {
             chargingVine = false;
             vineHoldTimer = 0;
@@ -1725,6 +1810,9 @@ public final class PlayingState implements GameState {
         for (Projectile proj : projectiles) {
             proj.render(g, ctx.sprites(), camX, camY);
         }
+        for (AcornTreat treat : acornTreats) {
+            treat.render(g, ctx.sprites(), camX, camY);
+        }
 
         // 3.5 In Stage 1-1, Bramble the Frog waits happily outside the Cozy Cabin to greet Pip!
         if (tileMap.getLevelData().foxTutorialOnly()) {
@@ -1850,6 +1938,14 @@ public final class PlayingState implements GameState {
             Critter mount = player.getMountedAlly();
             rightInfo = "[S]" + mount.getVariant().mountTag() + " HP:" + mount.getAllyHp() + "/" + Critter.MAX_ALLY_HP;
             rightColor = mount.getStaminaRatio() <= 0.25 ? Palette.TEXT_CORAL : Palette.TAME_PINK;
+        } else if (findNearestFeedableAlly() != null) {
+            if (totalAcorns > 0) {
+                rightInfo = "[D]Feed Acorn! [S]Ride";
+                rightColor = Palette.TEXT_GOLD;
+            } else {
+                rightInfo = "[S]Ride! (0 Acorns)";
+                rightColor = Palette.TEXT_MINT;
+            }
         } else if (findNearestMountableAlly() != null) {
             rightInfo = (ctx.heroKind() == SpriteBank.HeroKind.FOX)
                 ? "[S]Ride! [F]Fire [D]Tame"
