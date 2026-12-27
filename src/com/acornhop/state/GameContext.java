@@ -2,6 +2,7 @@ package com.acornhop.state;
 
 import com.acornhop.core.InputState;
 import com.acornhop.core.SoundSynth;
+import com.acornhop.core.UpgradeCatalog;
 import com.acornhop.gfx.SpriteBank;
 
 import java.util.HashSet;
@@ -17,6 +18,8 @@ public final class GameContext {
 
     public static final int STARTING_LIVES = 3;
     public static final int MAX_LIVES = 9;
+    public static final int STARTING_MAX_HEARTS = 5;
+    public static final int MAX_HEARTS_CAP = 10;
 
     private final SpriteBank sprites;
     private final SoundSynth sound;
@@ -24,6 +27,9 @@ public final class GameContext {
     private SpriteBank.HeroKind heroKind = SpriteBank.HeroKind.FOX;
     private int selectedLevelIndex;
     private int lives = STARTING_LIVES;
+    private int maxHearts = STARTING_MAX_HEARTS;
+    private int fireflyJars;
+    private int lifetimeFireflyJars;
     private final Set<Integer> clearedLevels = new HashSet<>();
 
     public GameContext(SpriteBank sprites, SoundSynth sound, StateMachine stateMachine) {
@@ -47,6 +53,33 @@ public final class GameContext {
     public void addLife() { lives = Math.min(MAX_LIVES, lives + 1); }
     public void loseLife() { lives = Math.max(0, lives - 1); }
     public void resetLives() { lives = STARTING_LIVES; }
+
+    public int maxHearts() { return maxHearts; }
+    public boolean canUpgradeMaxHearts() { return maxHearts < MAX_HEARTS_CAP; }
+    public boolean upgradeMaxHearts() {
+        if (!canUpgradeMaxHearts()) {
+            return false;
+        }
+        maxHearts++;
+        return true;
+    }
+
+    public int fireflyJars() { return fireflyJars; }
+    public int lifetimeFireflyJars() { return lifetimeFireflyJars; }
+    public void addFireflyJar() {
+        fireflyJars++;
+        lifetimeFireflyJars++;
+    }
+    public boolean spendFireflyJars(int cost) {
+        if (cost <= 0 || fireflyJars < cost) {
+            return false;
+        }
+        fireflyJars -= cost;
+        return true;
+    }
+    public boolean canAffordHeartUpgrade() {
+        return fireflyJars >= UpgradeCatalog.HEART_UPGRADE_COST && canUpgradeMaxHearts();
+    }
 
     public void markLevelCleared(int index) { clearedLevels.add(index); }
     public boolean isLevelCleared(int index) { return clearedLevels.contains(index); }

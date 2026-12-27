@@ -139,6 +139,11 @@ public final class InputState implements KeyListener {
         return isJustPressed(KeyEvent.VK_R);
     }
 
+    /** Open / Close Firefly Jar Upgrade Menu (U). */
+    public boolean isUpgradeMenuJustPressed() {
+        return isJustPressed(KeyEvent.VK_U);
+    }
+
     @Override
     public synchronized void keyPressed(KeyEvent e) {
         int code = e.getKeyCode();

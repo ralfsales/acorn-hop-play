@@ -85,10 +85,16 @@ public final class Player extends Entity {
     private double squashY = 1.0;
 
     private int hearts = 5;
-    private final int maxHearts = 5;
+    private int maxHearts = 5;
 
     public Player(double x, double y) {
+        this(x, y, 5);
+    }
+
+    public Player(double x, double y, int maxHearts) {
         super(x, y, 10, 13);
+        this.maxHearts = Math.max(1, maxHearts);
+        this.hearts = this.maxHearts;
     }
 
     public void mount(Critter ally) {
@@ -790,6 +796,15 @@ public final class Player extends Entity {
             return true;
         }
         return false;
+    }
+
+    /** Permanently increases the hero's maxHearts and immediately fills the newly gained heart! */
+    public void upgradeMaxHearts(int newMaxHearts) {
+        if (newMaxHearts > this.maxHearts) {
+            int gained = newMaxHearts - this.maxHearts;
+            this.maxHearts = newMaxHearts;
+            this.hearts = Math.min(this.maxHearts, this.hearts + gained);
+        }
     }
 
     public int getHearts() { return hearts; }
