@@ -388,7 +388,7 @@ public final class TileMap {
      * Applies a Strider-Bot mounted Elemental Surface Trail transformation at tile (col, row):
      *  - WATER: WATER -> ICE, MAGMA -> OBSIDIAN
      *  - FIRE : ICE -> WATER, VINED_STONE/VINED_OBSIDIAN -> destroyed (AIR), BUSH/GRASS -> burnt down (BURNING_BUSH -> AIR)
-     *  - GRASS: WATER -> GRASS, STONE/OBSIDIAN -> VINED_STONE/VINED_OBSIDIAN,
+     *  - GRASS: WATER -> BUSH, STONE/OBSIDIAN -> VINED_STONE/VINED_OBSIDIAN,
      *           BUSH/GRASS -> extend sideways into adjacent AIR at (col + moveDir, row) when allowed!
      */
     public ReactionOutcome applyStriderTrail(
@@ -434,7 +434,7 @@ public final class TileMap {
 
         if (element == ElementType.GRASS) {
             if (current == TileType.WATER) {
-                grid[row][col] = TileType.GRASS;
+                grid[row][col] = TileType.BUSH;
                 return new ReactionOutcome(Reaction.WATER_TO_GRASS, col, row);
             }
             if (current == TileType.STONE) {
