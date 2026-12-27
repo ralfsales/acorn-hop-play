@@ -345,7 +345,10 @@ public final class Player extends Entity {
             vy = Math.min(MAX_FALL_SPEED, vy + GRAVITY * gravityMult * dt);
         }
 
-        // 3.5 Down-Draft Wind Column ('v'): blocks Wing-Bot upward flight & double-jump skips!
+        // 3.5 Directional Wind Currents:
+        //     - 'v' (WIND_DOWN)      : pushes Wing-Bots & high jumps downward
+        //     - '[' (WIND_LEFT)      : blows flying Wing-Bots strongly backwards over summits
+        //     - 'b' (WIND_BACK_DOWN) : curves backwards & down a hill face, blocking Wing-Bot climbs!
         int windCol = (int) Math.floor(getCenterX() / TileMap.TILE_SIZE);
         int windRow = (int) Math.floor(getCenterY() / TileMap.TILE_SIZE);
         if (map.isWindDownAt(windCol, windRow)) {
@@ -353,6 +356,16 @@ public final class Player extends Entity {
                 vy = Math.max(vy + 480.0 * dt, 78.0);
             } else if (!onGround) {
                 vy = Math.min(MAX_FALL_SPEED, vy + 360.0 * dt);
+            }
+        } else if (map.isWindLeftAt(windCol, windRow)) {
+            if (isFlyingMount) {
+                vx = Math.min(vx - 720.0 * dt, -145.0);
+                vy = Math.max(vy + 220.0 * dt, 24.0);
+            }
+        } else if (map.isWindBackDownAt(windCol, windRow)) {
+            if (isFlyingMount) {
+                vx = Math.min(vx - 660.0 * dt, -130.0);
+                vy = Math.max(vy + 480.0 * dt, 92.0);
             }
         }
 

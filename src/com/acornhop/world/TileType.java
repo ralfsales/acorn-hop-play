@@ -20,7 +20,9 @@ public enum TileType {
     VINED_OBSIDIAN(true, false, false, false, false),
     IRON(true, false, false, false, false),
     IRON_GRATE(true, false, false, false, true),
-    WIND_DOWN(false, false, false, false, true);
+    WIND_DOWN(false, false, false, false, true),
+    WIND_LEFT(false, false, false, false, true),
+    WIND_BACK_DOWN(false, false, false, false, true);
 
     private final boolean solid;
     private final boolean oneWay;
@@ -45,6 +47,9 @@ public enum TileType {
     public boolean isWater() { return water; }
     public boolean isHazard() { return hazard; }
     public boolean isWindDown() { return this == WIND_DOWN; }
+    public boolean isWindLeft() { return this == WIND_LEFT; }
+    public boolean isWindBackDown() { return this == WIND_BACK_DOWN; }
+    public boolean isWind() { return this == WIND_DOWN || this == WIND_LEFT || this == WIND_BACK_DOWN; }
     public boolean blocksProjectiles() { return solid && !letsProjectilesPass; }
 
     /** Bricks (STONE / VINED_STONE) and frozen ICE blocks can be shattered with a mid-air Ground Slam! */

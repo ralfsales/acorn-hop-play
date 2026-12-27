@@ -150,6 +150,8 @@ public final class TileMap {
             case 'H' -> TileType.IRON;
             case '+' -> TileType.IRON_GRATE;
             case 'v' -> TileType.WIND_DOWN;
+            case '[' -> TileType.WIND_LEFT;
+            case 'b' -> TileType.WIND_BACK_DOWN;
             case '=' -> TileType.MOSSY_LOG;
             case '~' -> TileType.WATER;
             case 'I' -> TileType.ICE;
@@ -341,7 +343,8 @@ public final class TileMap {
                 }
                 int stackHeight = bottomRow - topRow + 1;
                 int growRow = topRow - 1;
-                if (stackHeight < MAX_BUSH_STACK_HEIGHT && growRow >= 1 && grid[growRow][col] == TileType.AIR) {
+                if (stackHeight < MAX_BUSH_STACK_HEIGHT && growRow >= 1
+                        && (grid[growRow][col] == TileType.AIR || grid[growRow][col].isWind())) {
                     grid[growRow][col] = TileType.BUSH;
                     return new ReactionOutcome(Reaction.BUSH_GROWN, col, growRow);
                 }
@@ -516,6 +519,14 @@ public final class TileMap {
         return getTile(col, row).isWindDown();
     }
 
+    public boolean isWindLeftAt(int col, int row) {
+        return getTile(col, row).isWindLeft();
+    }
+
+    public boolean isWindBackDownAt(int col, int row) {
+        return getTile(col, row).isWindBackDown();
+    }
+
     public boolean isSupportAt(int col, int row) {
         TileType type = getTile(col, row);
         return type.isSolid() || type.isOneWay();
@@ -620,12 +631,16 @@ public final class TileMap {
                     case VINED_OBSIDIAN -> sprites.tileVinedObsidian;
                     case IRON -> sprites.tileIron;
                     case IRON_GRATE -> sprites.tileIronGrate;
-                    case WIND_DOWN, AIR -> null;
+                    case WIND_DOWN, WIND_LEFT, WIND_BACK_DOWN, AIR -> null;
                 };
                 if (sprite != null) {
                     g.drawImage(sprite.image(), c * TILE_SIZE - camX, r * TILE_SIZE - camY, null);
                 } else if (tile == TileType.WIND_DOWN) {
                     renderWindDownTile(g, c * TILE_SIZE - camX, r * TILE_SIZE - camY, c);
+                } else if (tile == TileType.WIND_LEFT) {
+                    renderWindLeftTile(g, c * TILE_SIZE - camX, r * TILE_SIZE - camY, r);
+                } else if (tile == TileType.WIND_BACK_DOWN) {
+                    renderWindBackDownTile(g, c * TILE_SIZE - camX, r * TILE_SIZE - camY, c, r);
                 }
             }
         }
@@ -681,6 +696,42 @@ public final class TileMap {
         g.setColor(new Color(145, 232, 255, 190));
         g.drawLine(sx + 6, cy, sx + 8, cy + 2);
         g.drawLine(sx + 10, cy, sx + 8, cy + 2);
+    }
+
+    private void renderWindLeftTile(Graphics2D g, int sx, int sy, int row) {
+        g.setColor(new Color(175, 240, 255, 34));
+        g.fillRect(sx, sy, TILE_SIZE, TILE_SIZE);
+        int offset = (int) ((animTime * 54.0 + row * 5) % TILE_SIZE);
+        int x1 = sx + TILE_SIZE - 1 - offset;
+        int x2 = sx + TILE_SIZE - 1 - ((offset + 8) % TILE_SIZE);
+        g.setColor(new Color(225, 252, 255, 170));
+        g.fillRect(Math.max(sx, x1 - 5), sy + 4, Math.min(6, x1 - sx + 1), 1);
+        g.fillRect(Math.max(sx, x2 - 5), sy + 11, Math.min(6, x2 - sx + 1), 1);
+        // Leftward chevron ('<') showing backward gale over the summit
+        int cx = sx + 2 + ((TILE_SIZE - 4 - offset + TILE_SIZE) % 12);
+        g.setColor(new Color(145, 232, 255, 200));
+        g.drawLine(cx + 2, sy + 6, cx, sy + 8);
+        g.drawLine(cx + 2, sy + 10, cx, sy + 8);
+    }
+
+    private void renderWindBackDownTile(Graphics2D g, int sx, int sy, int col, int row) {
+        g.setColor(new Color(175, 240, 255, 36));
+        g.fillRect(sx, sy, TILE_SIZE, TILE_SIZE);
+        int t = (int) ((animTime * 52.0 + (col + row) * 4) % TILE_SIZE);
+        int px = sx + TILE_SIZE - 1 - t;
+        int py = sy + t;
+        g.setColor(new Color(225, 252, 255, 175));
+        g.drawLine(Math.min(sx + 15, px + 4), Math.max(sy, py - 4), Math.max(sx, px), Math.min(sy + 15, py));
+        int t2 = (t + 8) % TILE_SIZE;
+        int px2 = sx + TILE_SIZE - 1 - t2;
+        int py2 = sy + t2;
+        g.drawLine(Math.min(sx + 15, px2 + 3), Math.max(sy, py2 - 3), Math.max(sx, px2), Math.min(sy + 15, py2));
+        // Diagonal bottom-left arrow head ('↙') turning down the hill!
+        int ax = sx + 3 + ((10 - (t % 10)));
+        int ay = sy + 3 + (t % 10);
+        g.setColor(new Color(145, 232, 255, 210));
+        g.drawLine(ax, ay, ax + 3, ay);
+        g.drawLine(ax, ay, ax, ay - 3);
     }
 
     public List<RollingBoulder> createBoulders(List<SeesawPlatform> seesaws) {
