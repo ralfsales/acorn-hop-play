@@ -768,6 +768,15 @@ public final class Player extends Entity {
         this.squashY = 1.18;
     }
 
+    /** Smoothly seats the Strider-Bot rider flush on a newly frozen/sprouted tile without bouncing. */
+    public void snapFeetToSurface(double tileTopY) {
+        if (this.y + this.height > tileTopY && this.y + this.height <= tileTopY + 8.0) {
+            this.y = tileTopY - this.height;
+            this.vy = Math.min(0, this.vy);
+            this.onGround = true;
+        }
+    }
+
     /** Revives the hero right where a sacrificing tamed ally stood, without consuming a heart! */
     public void reviveAtAlly(double allyX, double allyY) {
         dismount(false);

@@ -43,7 +43,9 @@ public final class TileMap {
         ICE_MELTED,
         ICE_EVAPORATED,
         BLOCK_VINED,
-        VINED_BLOCK_DESTROYED
+        VINED_BLOCK_DESTROYED,
+        WATER_TO_GRASS,
+        GRASS_EXTENDED
     }
 
     public record ReactionOutcome(Reaction reaction, int col, int row) {
@@ -380,6 +382,87 @@ public final class TileMap {
     /** Convenience overload returning just the {@link Reaction} enum. */
     public Reaction reactToElement(int col, int row, ElementType element) {
         return reactToElementWithTarget(col, row, element).reaction();
+    }
+
+    /**
+     * Applies a Strider-Bot mounted Elemental Surface Trail transformation at tile (col, row):
+     *  - WATER: WATER -> ICE, MAGMA -> OBSIDIAN
+     *  - FIRE : ICE -> WATER, VINED_STONE/VINED_OBSIDIAN -> destroyed (AIR), BUSH/GRASS -> burnt down (BURNING_BUSH -> AIR)
+     *  - GRASS: WATER -> GRASS, STONE/OBSIDIAN -> VINED_STONE/VINED_OBSIDIAN,
+     *           BUSH/GRASS -> extend sideways into adjacent AIR at (col + moveDir, row) when allowed!
+     */
+    public ReactionOutcome applyStriderTrail(
+        int col,
+        int row,
+        int moveDir,
+        ElementType element,
+        boolean allowSidewaysExtend
+    ) {
+        if (col < 0 || col >= cols || row < 0 || row >= rows || element == null) {
+            return ReactionOutcome.NONE;
+        }
+        TileType current = grid[row][col];
+
+        if (element == ElementType.WATER) {
+            if (current == TileType.WATER) {
+                grid[row][col] = TileType.ICE;
+                return new ReactionOutcome(Reaction.WATER_FROZEN, col, row);
+            }
+            if (current == TileType.MAGMA) {
+                grid[row][col] = TileType.OBSIDIAN;
+                return new ReactionOutcome(Reaction.MAGMA_SOLIDIFIED, col, row);
+            }
+            return ReactionOutcome.NONE;
+        }
+
+        if (element == ElementType.FIRE) {
+            if (current == TileType.ICE) {
+                grid[row][col] = TileType.WATER;
+                return new ReactionOutcome(Reaction.ICE_MELTED, col, row);
+            }
+            if (current == TileType.VINED_STONE || current == TileType.VINED_OBSIDIAN) {
+                grid[row][col] = TileType.AIR;
+                return new ReactionOutcome(Reaction.VINED_BLOCK_DESTROYED, col, row);
+            }
+            if (current == TileType.BUSH || current == TileType.GRASS) {
+                grid[row][col] = TileType.BURNING_BUSH;
+                burnTimers.put(pack(col, row), 1.35);
+                return new ReactionOutcome(Reaction.BUSH_IGNITED, col, row);
+            }
+            return ReactionOutcome.NONE;
+        }
+
+        if (element == ElementType.GRASS) {
+            if (current == TileType.WATER) {
+                grid[row][col] = TileType.GRASS;
+                return new ReactionOutcome(Reaction.WATER_TO_GRASS, col, row);
+            }
+            if (current == TileType.STONE) {
+                grid[row][col] = TileType.VINED_STONE;
+                return new ReactionOutcome(Reaction.BLOCK_VINED, col, row);
+            }
+            if (current == TileType.OBSIDIAN) {
+                grid[row][col] = TileType.VINED_OBSIDIAN;
+                return new ReactionOutcome(Reaction.BLOCK_VINED, col, row);
+            }
+            if (allowSidewaysExtend && moveDir != 0 && (current == TileType.BUSH || current == TileType.GRASS)) {
+                int extCol = col + (moveDir > 0 ? 1 : -1);
+                if (extCol >= 0 && extCol < cols && grid[row][extCol] == TileType.AIR && !isOccupiedByClosedGate(extCol, row)) {
+                    grid[row][extCol] = current;
+                    return new ReactionOutcome(Reaction.GRASS_EXTENDED, extCol, row);
+                }
+            }
+        }
+        return ReactionOutcome.NONE;
+    }
+
+    private boolean isOccupiedByClosedGate(int col, int row) {
+        for (PuzzleGate gate : puzzleGates) {
+            if (gate.occupiesTile(col, row)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Gently regrows a support bush if its cell is AIR or still burning (prevents seesaw puzzle soft-locks). */
