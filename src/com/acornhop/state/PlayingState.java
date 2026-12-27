@@ -1607,33 +1607,27 @@ public final class PlayingState implements GameState {
         int surfaceRow = (int) Math.floor((player.getY() + player.getHeight() + 2) / TileMap.TILE_SIZE);
 
         if (element == ElementType.FIRE) {
-            // Leave blazing wake 1 tile BEHIND so melting Ice, destroying Vined blocks & burning Grass stays safe!
+            // Leave blazing wake 1 tile BEHIND so melting Ice, destroying Vined blocks & burning Bushes stays safe!
             int behindCol = footCol - moveDir;
-            triggerStriderCell(behindCol, surfaceRow, moveDir, element, false);
-            triggerStriderCell(behindCol, surfaceRow - 1, moveDir, element, false);
+            triggerStriderCell(behindCol, surfaceRow, element);
+            triggerStriderCell(behindCol, surfaceRow - 1, element);
         } else if (element == ElementType.WATER) {
             // Freeze Water -> Ice and solidify Magma -> Obsidian directly under & 1 tile AHEAD!
-            if (triggerStriderCell(footCol, surfaceRow, moveDir, element, false)) {
+            if (triggerStriderCell(footCol, surfaceRow, element)) {
                 player.snapFeetToSurface(surfaceRow * TileMap.TILE_SIZE);
             }
-            triggerStriderCell(footCol + moveDir, surfaceRow, moveDir, element, false);
+            triggerStriderCell(footCol + moveDir, surfaceRow, element);
         } else if (element == ElementType.GRASS) {
-            // Turn Water -> Grass, wrap Rock/Obsidian in Vines, and extend Grass/Bushes sideways (avoiding puzzle objects!)
-            boolean canExtendFloor = !isTileReservedForObject(footCol + moveDir, surfaceRow);
-            if (triggerStriderCell(footCol, surfaceRow, moveDir, element, canExtendFloor)) {
-                player.snapFeetToSurface(surfaceRow * TileMap.TILE_SIZE);
-            }
-            boolean canExtendNext = !isTileReservedForObject(footCol + moveDir * 2, surfaceRow);
-            triggerStriderCell(footCol + moveDir, surfaceRow, moveDir, element, canExtendNext);
-            // Also wrap/extend Bushes or Rock blocks at body level right beside the Strider!
-            boolean canExtendBody = !isTileReservedForObject(footCol + moveDir, surfaceRow - 1);
-            triggerStriderCell(footCol, surfaceRow - 1, moveDir, element, canExtendBody);
-            triggerStriderCell(footCol + moveDir, surfaceRow - 1, moveDir, element, false);
+            // Wrap Stone / Obsidian blocks in Vines beneath & ahead of the Strider-Bot!
+            triggerStriderCell(footCol, surfaceRow, element);
+            triggerStriderCell(footCol + moveDir, surfaceRow, element);
+            triggerStriderCell(footCol, surfaceRow - 1, element);
+            triggerStriderCell(footCol + moveDir, surfaceRow - 1, element);
         }
     }
 
-    private boolean triggerStriderCell(int col, int row, int moveDir, ElementType element, boolean allowExtend) {
-        TileMap.ReactionOutcome out = tileMap.applyStriderTrail(col, row, moveDir, element, allowExtend);
+    private boolean triggerStriderCell(int col, int row, ElementType element) {
+        TileMap.ReactionOutcome out = tileMap.applyStriderTrail(col, row, element);
         if (out.reaction() == TileMap.Reaction.NONE) {
             return false;
         }
@@ -1641,23 +1635,6 @@ public final class PlayingState implements GameState {
         double wy = out.row() * TileMap.TILE_SIZE + 8.0;
         handleSceneryReaction(new Projectile.TileReaction(out.reaction(), wx, wy));
         return true;
-    }
-
-    private boolean isTileReservedForObject(int col, int row) {
-        java.awt.geom.Rectangle2D.Double cell = new java.awt.geom.Rectangle2D.Double(
-            col * TileMap.TILE_SIZE + 1, row * TileMap.TILE_SIZE + 1, TileMap.TILE_SIZE - 2, TileMap.TILE_SIZE - 2
-        );
-        if (tileMap.getGoalBounds().intersects(cell)) return true;
-        for (LightPole pole : lightPoles) {
-            if (pole.getBounds().intersects(cell)) return true;
-        }
-        for (PuzzleSwitch sw : puzzleSwitches) {
-            if (sw.getBounds().intersects(cell)) return true;
-        }
-        for (PuzzleGate gate : puzzleGates) {
-            if (gate.occupiesTile(col, row)) return true;
-        }
-        return false;
     }
 
     private void updateProjectiles(double dt) {
@@ -1951,17 +1928,6 @@ public final class PlayingState implements GameState {
                 Particle.spawnSparkles(particles, rng, x, y, Palette.FIRE_ORANGE, 14);
                 Particle.spawnSparkles(particles, rng, x, y, Palette.FIRE_GOLD, 8);
                 Particle.spawnSparkles(particles, rng, x, y, Palette.OBSIDIAN_SPARK, 8);
-            }
-            case WATER_TO_GRASS -> {
-                ctx.sound().playVineWrap();
-                Particle.spawnSparkles(particles, rng, x, y, Palette.LEAF_EMERALD, 12);
-                Particle.spawnSparkles(particles, rng, x, y, Palette.WATER_SPLASH, 6);
-                Particle.spawnLeaves(particles, rng, x, y, 6);
-            }
-            case GRASS_EXTENDED -> {
-                ctx.sound().playVineWrap();
-                Particle.spawnSparkles(particles, rng, x, y, Palette.LEAF_EMERALD, 10);
-                Particle.spawnLeaves(particles, rng, x, y, 6);
             }
             case NONE -> {}
         }

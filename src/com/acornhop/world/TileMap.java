@@ -43,9 +43,7 @@ public final class TileMap {
         ICE_MELTED,
         ICE_EVAPORATED,
         BLOCK_VINED,
-        VINED_BLOCK_DESTROYED,
-        WATER_TO_GRASS,
-        GRASS_EXTENDED
+        VINED_BLOCK_DESTROYED
     }
 
     public record ReactionOutcome(Reaction reaction, int col, int row) {
@@ -388,16 +386,9 @@ public final class TileMap {
      * Applies a Strider-Bot mounted Elemental Surface Trail transformation at tile (col, row):
      *  - WATER: WATER -> ICE, MAGMA -> OBSIDIAN
      *  - FIRE : ICE -> WATER, VINED_STONE/VINED_OBSIDIAN -> destroyed (AIR), BUSH -> burnt down (BURNING_BUSH -> AIR)
-     *  - GRASS: WATER -> BUSH, STONE/OBSIDIAN -> VINED_STONE/VINED_OBSIDIAN,
-     *           BUSH -> extend sideways into adjacent AIR at (col + moveDir, row) when allowed!
+     *  - GRASS: STONE/OBSIDIAN -> VINED_STONE/VINED_OBSIDIAN
      */
-    public ReactionOutcome applyStriderTrail(
-        int col,
-        int row,
-        int moveDir,
-        ElementType element,
-        boolean allowSidewaysExtend
-    ) {
+    public ReactionOutcome applyStriderTrail(int col, int row, ElementType element) {
         if (col < 0 || col >= cols || row < 0 || row >= rows || element == null) {
             return ReactionOutcome.NONE;
         }
@@ -433,10 +424,6 @@ public final class TileMap {
         }
 
         if (element == ElementType.GRASS) {
-            if (current == TileType.WATER) {
-                grid[row][col] = TileType.BUSH;
-                return new ReactionOutcome(Reaction.WATER_TO_GRASS, col, row);
-            }
             if (current == TileType.STONE) {
                 grid[row][col] = TileType.VINED_STONE;
                 return new ReactionOutcome(Reaction.BLOCK_VINED, col, row);
@@ -445,24 +432,8 @@ public final class TileMap {
                 grid[row][col] = TileType.VINED_OBSIDIAN;
                 return new ReactionOutcome(Reaction.BLOCK_VINED, col, row);
             }
-            if (allowSidewaysExtend && moveDir != 0 && current == TileType.BUSH) {
-                int extCol = col + (moveDir > 0 ? 1 : -1);
-                if (extCol >= 0 && extCol < cols && grid[row][extCol] == TileType.AIR && !isOccupiedByClosedGate(extCol, row)) {
-                    grid[row][extCol] = TileType.BUSH;
-                    return new ReactionOutcome(Reaction.GRASS_EXTENDED, extCol, row);
-                }
-            }
         }
         return ReactionOutcome.NONE;
-    }
-
-    private boolean isOccupiedByClosedGate(int col, int row) {
-        for (PuzzleGate gate : puzzleGates) {
-            if (gate.occupiesTile(col, row)) {
-                return true;
-            }
-        }
-        return false;
     }
 
     /** Gently regrows a support bush if its cell is AIR or still burning (prevents seesaw puzzle soft-locks). */
