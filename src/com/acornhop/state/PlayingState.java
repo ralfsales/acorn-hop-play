@@ -50,6 +50,7 @@ public final class PlayingState implements GameState {
     private static final double FIRE_COOLDOWN = 0.36;
     private static final double TAME_COOLDOWN = 0.42;
     private static final double HOLD_STRAIGHT_THRESHOLD = 0.22;
+    private static final double STRIDER_TRAIL_HOLD_THRESHOLD = 0.14;
     private static final double MOUNT_RANGE_PX = 54.0;
     private static final double FEED_RANGE_PX = 52.0;
 
@@ -139,6 +140,9 @@ public final class PlayingState implements GameState {
     private boolean chargingVine;
     private double vineHoldTimer;
     private boolean vineFiredStraight;
+    private ElementType activeStriderTrail;
+    private double striderHoldTimer;
+    private double striderTrailSparkTimer;
     private int lastAimY;
 
     private boolean paused;
@@ -1430,6 +1434,8 @@ public final class PlayingState implements GameState {
         chargingVine = false;
         vineHoldTimer = 0;
         vineFiredStraight = false;
+        activeStriderTrail = null;
+        striderHoldTimer = 0;
     }
 
     private void handleHeroSpecialAttacks(double dt, InputState input) {
@@ -1449,6 +1455,39 @@ public final class PlayingState implements GameState {
             spawnY = player.getCenterY() - (player.isMounted() ? 8 : 4);
         }
         boolean isFox = ctx.heroKind() == SpriteBank.HeroKind.FOX;
+
+        // 0. Strider-Bot Elemental Surface Trail:
+        //    Hold [F] (Fox Fire / Frog Water) or [D] (Frog Grass) while moving on a Strider-Bot
+        //    to continuously terraform the surfaces you skate over!
+        boolean ridingStrider = player.getMountVariant() == Critter.Variant.WATER_STRIDER;
+        boolean movingOnSurface = Math.abs(player.getVx()) > 10.0 && (player.isOnGround() || player.isOnWaterSurface());
+        ElementType heldStriderElem = null;
+        if (ridingStrider && movingOnSurface) {
+            if (input.isFireHeld()) {
+                heldStriderElem = isFox ? ElementType.FIRE : ElementType.WATER;
+            } else if (!isFox && input.isTameHeld()) {
+                heldStriderElem = ElementType.GRASS;
+            }
+        }
+        if (heldStriderElem != null) {
+            striderHoldTimer += dt;
+            if (striderHoldTimer >= STRIDER_TRAIL_HOLD_THRESHOLD) {
+                activeStriderTrail = heldStriderElem;
+                chargingPrimary = false;
+                primaryFiredStraight = true;
+                chargingVine = false;
+                vineFiredStraight = true;
+                updateStriderElementalTrail(dt, heldStriderElem);
+                return;
+            }
+        } else {
+            if (activeStriderTrail != null) {
+                // Released trail cleanly — cancel any stray release-arc shot
+                clearAttackCharges();
+                return;
+            }
+            striderHoldTimer = 0;
+        }
 
         // 1. Primary elemental slot ([F] / [J]): Fox Fireball OR Frog Water Shot
         //    Hold Up = Up, Hold Down = Down, Horizontal Tap = Short Arc, Hold = Straight!
@@ -1544,6 +1583,81 @@ public final class PlayingState implements GameState {
         player.triggerCastJuice();
         ctx.sound().playVineShot();
         Particle.spawnSparkles(particles, rng, spawnX + 4, spawnY + 4, Palette.LEAF_EMERALD, straight ? 10 : 6);
+    }
+
+    private void updateStriderElementalTrail(double dt, ElementType element) {
+        striderTrailSparkTimer += dt;
+        if (striderTrailSparkTimer >= 0.045) {
+            striderTrailSparkTimer = 0;
+            Color sparkColor = element.particleColor();
+            particles.add(new Particle(
+                player.getCenterX() + (rng.nextDouble() - 0.5) * 10,
+                player.getY() + player.getHeight() - 1,
+                -player.getVx() * 0.25 + (rng.nextDouble() - 0.5) * 20,
+                -22 - rng.nextDouble() * 18,
+                65,
+                0.26,
+                2,
+                rng.nextBoolean() ? sparkColor : Palette.SPARKLE_GOLD
+            ));
+        }
+
+        int moveDir = player.getVx() >= 0 ? 1 : -1;
+        int footCol = (int) Math.floor(player.getCenterX() / TileMap.TILE_SIZE);
+        int surfaceRow = (int) Math.floor((player.getY() + player.getHeight() + 2) / TileMap.TILE_SIZE);
+
+        if (element == ElementType.FIRE) {
+            // Leave blazing wake 1 tile BEHIND so melting Ice, destroying Vined blocks & burning Grass stays safe!
+            int behindCol = footCol - moveDir;
+            triggerStriderCell(behindCol, surfaceRow, moveDir, element, false);
+            triggerStriderCell(behindCol, surfaceRow - 1, moveDir, element, false);
+        } else if (element == ElementType.WATER) {
+            // Freeze Water -> Ice and solidify Magma -> Obsidian directly under & 1 tile AHEAD!
+            if (triggerStriderCell(footCol, surfaceRow, moveDir, element, false)) {
+                player.snapFeetToSurface(surfaceRow * TileMap.TILE_SIZE);
+            }
+            triggerStriderCell(footCol + moveDir, surfaceRow, moveDir, element, false);
+        } else if (element == ElementType.GRASS) {
+            // Turn Water -> Grass, wrap Rock/Obsidian in Vines, and extend Grass/Bushes sideways (avoiding puzzle objects!)
+            boolean canExtendFloor = !isTileReservedForObject(footCol + moveDir, surfaceRow);
+            if (triggerStriderCell(footCol, surfaceRow, moveDir, element, canExtendFloor)) {
+                player.snapFeetToSurface(surfaceRow * TileMap.TILE_SIZE);
+            }
+            boolean canExtendNext = !isTileReservedForObject(footCol + moveDir * 2, surfaceRow);
+            triggerStriderCell(footCol + moveDir, surfaceRow, moveDir, element, canExtendNext);
+            // Also wrap/extend Bushes or Rock blocks at body level right beside the Strider!
+            boolean canExtendBody = !isTileReservedForObject(footCol + moveDir, surfaceRow - 1);
+            triggerStriderCell(footCol, surfaceRow - 1, moveDir, element, canExtendBody);
+            triggerStriderCell(footCol + moveDir, surfaceRow - 1, moveDir, element, false);
+        }
+    }
+
+    private boolean triggerStriderCell(int col, int row, int moveDir, ElementType element, boolean allowExtend) {
+        TileMap.ReactionOutcome out = tileMap.applyStriderTrail(col, row, moveDir, element, allowExtend);
+        if (out.reaction() == TileMap.Reaction.NONE) {
+            return false;
+        }
+        double wx = out.col() * TileMap.TILE_SIZE + 8.0;
+        double wy = out.row() * TileMap.TILE_SIZE + 8.0;
+        handleSceneryReaction(new Projectile.TileReaction(out.reaction(), wx, wy));
+        return true;
+    }
+
+    private boolean isTileReservedForObject(int col, int row) {
+        java.awt.geom.Rectangle2D.Double cell = new java.awt.geom.Rectangle2D.Double(
+            col * TileMap.TILE_SIZE + 1, row * TileMap.TILE_SIZE + 1, TileMap.TILE_SIZE - 2, TileMap.TILE_SIZE - 2
+        );
+        if (tileMap.getGoalBounds().intersects(cell)) return true;
+        for (LightPole pole : lightPoles) {
+            if (pole.getBounds().intersects(cell)) return true;
+        }
+        for (PuzzleSwitch sw : puzzleSwitches) {
+            if (sw.getBounds().intersects(cell)) return true;
+        }
+        for (PuzzleGate gate : puzzleGates) {
+            if (gate.occupiesTile(col, row)) return true;
+        }
+        return false;
     }
 
     private void updateProjectiles(double dt) {
@@ -1838,6 +1952,17 @@ public final class PlayingState implements GameState {
                 Particle.spawnSparkles(particles, rng, x, y, Palette.FIRE_GOLD, 8);
                 Particle.spawnSparkles(particles, rng, x, y, Palette.OBSIDIAN_SPARK, 8);
             }
+            case WATER_TO_GRASS -> {
+                ctx.sound().playVineWrap();
+                Particle.spawnSparkles(particles, rng, x, y, Palette.LEAF_EMERALD, 12);
+                Particle.spawnSparkles(particles, rng, x, y, Palette.WATER_SPLASH, 6);
+                Particle.spawnLeaves(particles, rng, x, y, 6);
+            }
+            case GRASS_EXTENDED -> {
+                ctx.sound().playVineWrap();
+                Particle.spawnSparkles(particles, rng, x, y, Palette.LEAF_EMERALD, 10);
+                Particle.spawnLeaves(particles, rng, x, y, 6);
+            }
             case NONE -> {}
         }
     }
@@ -1925,6 +2050,17 @@ public final class PlayingState implements GameState {
         // 3.5 In Stage 1-1, Bramble the Frog waits happily outside the Cozy Cabin to greet Pip!
         if (tileMap.getLevelData().foxTutorialOnly()) {
             renderFrogWaitingAtCabin(g, camX, camY);
+        }
+
+        // Glowing elemental skating aura beneath Strider-Bot legs during Elemental Trail Mode!
+        if (activeStriderTrail != null) {
+            Color tc = activeStriderTrail.particleColor();
+            int ax = (int) Math.round(player.getCenterX()) - camX;
+            int ay = (int) Math.round(player.getY() + player.getHeight()) - camY;
+            g.setColor(new Color(tc.getRed(), tc.getGreen(), tc.getBlue(), 135));
+            g.fillOval(ax - 11, ay - 6, 22, 10);
+            g.setColor(new Color(255, 255, 255, 160));
+            g.drawOval(ax - 9, ay - 5, 18, 7);
         }
 
         player.render(g, ctx.sprites(), ctx.sprites().hero(ctx.heroKind()), camX, camY);
@@ -2065,8 +2201,13 @@ public final class PlayingState implements GameState {
         Color rightColor = Palette.TEXT_CREAM;
         if (player.isMounted()) {
             Critter mount = player.getMountedAlly();
-            rightInfo = "[S]" + mount.getVariant().mountTag() + " HP:" + mount.formatAllyHp() + "/" + Critter.MAX_ALLY_HP;
-            rightColor = mount.getStaminaRatio() <= 0.25 ? Palette.TEXT_CORAL : Palette.TAME_PINK;
+            if (activeStriderTrail != null) {
+                rightInfo = activeStriderTrail.displayName() + " Trail! HP:" + mount.formatAllyHp() + "/" + Critter.MAX_ALLY_HP;
+                rightColor = activeStriderTrail.particleColor();
+            } else {
+                rightInfo = "[S]" + mount.getVariant().mountTag() + " HP:" + mount.formatAllyHp() + "/" + Critter.MAX_ALLY_HP;
+                rightColor = mount.getStaminaRatio() <= 0.25 ? Palette.TEXT_CORAL : Palette.TAME_PINK;
+            }
         } else if (ctx.heroKind() == SpriteBank.HeroKind.FOX && findNearestFeedableAlly() != null) {
             if (totalAcorns > 0) {
                 rightInfo = "[D]Feed Acorn! [S]Ride";
