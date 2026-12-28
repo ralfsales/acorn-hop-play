@@ -355,10 +355,7 @@ public final class TileMap {
                 return new ReactionOutcome(Reaction.VINED_BLOCK_DESTROYED, col, row);
             }
             if (current == TileType.ICE) {
-                boolean overWater = getTile(col, row + 1).isWater()
-                    || getTile(col - 1, row).isWater()
-                    || getTile(col + 1, row).isWater();
-                if (overWater) {
+                if (hasSideWater(col, row)) {
                     grid[row][col] = TileType.WATER;
                     return new ReactionOutcome(Reaction.ICE_MELTED, col, row);
                 }
@@ -423,7 +420,8 @@ public final class TileMap {
     /**
      * Applies a Strider-Bot mounted Elemental Surface Trail transformation at tile (col, row):
      *  - WATER: WATER -> ICE, MAGMA -> OBSIDIAN
-     *  - FIRE : ICE -> WATER, VINED_STONE/VINED_OBSIDIAN -> destroyed (AIR), BUSH -> burnt down (BURNING_BUSH -> AIR)
+     *  - FIRE : ICE -> WATER if water is directly on its left/right side, else AIR;
+     *           VINED_STONE/VINED_OBSIDIAN -> destroyed (AIR); BUSH -> burnt down (BURNING_BUSH -> AIR)
      *  - GRASS: STONE/OBSIDIAN -> VINED_STONE/VINED_OBSIDIAN
      */
     public ReactionOutcome applyStriderTrail(int col, int row, ElementType element) {
@@ -446,8 +444,12 @@ public final class TileMap {
 
         if (element == ElementType.FIRE) {
             if (current == TileType.ICE) {
-                grid[row][col] = TileType.WATER;
-                return new ReactionOutcome(Reaction.ICE_MELTED, col, row);
+                if (hasSideWater(col, row)) {
+                    grid[row][col] = TileType.WATER;
+                    return new ReactionOutcome(Reaction.ICE_MELTED, col, row);
+                }
+                grid[row][col] = TileType.AIR;
+                return new ReactionOutcome(Reaction.ICE_EVAPORATED, col, row);
             }
             if (current == TileType.VINED_STONE || current == TileType.VINED_OBSIDIAN) {
                 grid[row][col] = TileType.AIR;
@@ -604,6 +606,14 @@ public final class TileMap {
     }
 
     /**
+     * Returns true iff tile (col, row) has a WATER block directly on its left or right side.
+     * Melted/shattered Ice turns back into WATER only when side-adjacent to water; otherwise it becomes AIR.
+     */
+    public boolean hasSideWater(int col, int row) {
+        return getTile(col - 1, row).isWater() || getTile(col + 1, row).isWater();
+    }
+
+    /**
      * Shatters a slam-breakable tile (STONE brick or frozen ICE block).
      * Returns the shattered {@link TileType}, or {@code null} if not breakable.
      */
@@ -616,10 +626,7 @@ public final class TileMap {
             return null;
         }
         if (current == TileType.ICE) {
-            boolean adjacentWater = getTile(col - 1, row).isWater()
-                || getTile(col + 1, row).isWater()
-                || getTile(col, row + 1).isWater();
-            grid[row][col] = adjacentWater ? TileType.WATER : TileType.AIR;
+            grid[row][col] = hasSideWater(col, row) ? TileType.WATER : TileType.AIR;
         } else {
             grid[row][col] = TileType.AIR;
         }
