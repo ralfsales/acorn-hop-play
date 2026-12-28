@@ -16,13 +16,17 @@ import java.awt.event.FocusEvent;
 import java.awt.image.BufferedImage;
 
 /**
- * Swing canvas that renders the game onto a crisp 320x192 pixel-art buffer and
- * scales it up with nearest-neighbor filtering to fill the window cleanly.
+ * Swing canvas that renders Acorn Hop in crisp 3x HD Pixel-Art (1200x672 native buffer
+ * over a 400x224 16:9 widescreen logical viewport): pixel-art sprites stay razor-sharp
+ * via nearest-neighbor sampling while typography, HUD cards, lighting, and curved backdrops
+ * render cleanly at full 3x HD resolution.
  */
 public final class GamePanel extends JPanel {
 
     private static final long serialVersionUID = 1L;
-    public static final int DEFAULT_SCALE = 3;
+    public static final int RENDER_SCALE = GameContext.RENDER_SCALE;
+    public static final int BUFFER_WIDTH = GameContext.LOGICAL_WIDTH * RENDER_SCALE;
+    public static final int BUFFER_HEIGHT = GameContext.LOGICAL_HEIGHT * RENDER_SCALE;
 
     private final transient BufferedImage canvas;
     private final transient InputState input;
@@ -31,8 +35,8 @@ public final class GamePanel extends JPanel {
 
     public GamePanel() {
         this.canvas = new BufferedImage(
-            GameContext.LOGICAL_WIDTH,
-            GameContext.LOGICAL_HEIGHT,
+            BUFFER_WIDTH,
+            BUFFER_HEIGHT,
             BufferedImage.TYPE_INT_ARGB
         );
         this.input = new InputState();
@@ -45,10 +49,7 @@ public final class GamePanel extends JPanel {
 
         this.gameLoop = new GameLoop(this::tick, this::repaint);
 
-        setPreferredSize(new Dimension(
-            GameContext.LOGICAL_WIDTH * DEFAULT_SCALE,
-            GameContext.LOGICAL_HEIGHT * DEFAULT_SCALE
-        ));
+        setPreferredSize(new Dimension(BUFFER_WIDTH, BUFFER_HEIGHT));
         setBackground(Palette.OUTLINE);
         setFocusable(true);
         addKeyListener(input);
@@ -58,6 +59,16 @@ public final class GamePanel extends JPanel {
                 input.clearAll();
             }
         });
+    }
+
+    /** Configures a Graphics2D context for HD Pixel-Art rendering at {@code scale}x logical resolution. */
+    public static void configureHdGraphics(Graphics2D cg, double scale) {
+        cg.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+        cg.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        cg.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        cg.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_ON);
+        cg.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+        cg.scale(scale, scale);
     }
 
     public void start() {
@@ -77,24 +88,28 @@ public final class GamePanel extends JPanel {
         super.paintComponent(g);
 
         Graphics2D cg = canvas.createGraphics();
+        configureHdGraphics(cg, RENDER_SCALE);
         synchronized (canvas) {
             stateMachine.render(cg);
         }
         cg.dispose();
 
-        // Maintain exact 320:192 aspect ratio with nearest-neighbor pixel crispness
+        // Maintain exact 400:224 (16:9) aspect ratio inside the resizable window
         Graphics2D g2 = (Graphics2D) g;
-        g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
-        g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
-
         int panelW = getWidth();
         int panelH = getHeight();
-        double scale = Math.min(
-            (double) panelW / GameContext.LOGICAL_WIDTH,
-            (double) panelH / GameContext.LOGICAL_HEIGHT
+        boolean nativeSize = (panelW == BUFFER_WIDTH && panelH == BUFFER_HEIGHT);
+        g2.setRenderingHint(
+            RenderingHints.KEY_INTERPOLATION,
+            nativeSize ? RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR : RenderingHints.VALUE_INTERPOLATION_BILINEAR
         );
-        int drawW = (int) Math.round(GameContext.LOGICAL_WIDTH * scale);
-        int drawH = (int) Math.round(GameContext.LOGICAL_HEIGHT * scale);
+
+        double scale = Math.min(
+            (double) panelW / BUFFER_WIDTH,
+            (double) panelH / BUFFER_HEIGHT
+        );
+        int drawW = (int) Math.round(BUFFER_WIDTH * scale);
+        int drawH = (int) Math.round(BUFFER_HEIGHT * scale);
         int drawX = (panelW - drawW) / 2;
         int drawY = (panelH - drawH) / 2;
 

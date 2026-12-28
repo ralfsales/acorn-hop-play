@@ -33,18 +33,18 @@ public final class WorldMapState implements GameState {
     private static final Font SMALL_FONT = new Font(Font.MONOSPACED, Font.PLAIN, 8);
     private static final Font BADGE_FONT = new Font(Font.MONOSPACED, Font.BOLD, 8);
 
-    // 10 biome nodes climbing from forest -> 4 water stages -> 3 sky stages -> 1-10 Boss Citadel!
+    // 10 biome nodes climbing from forest -> 4 water stages -> 3 sky stages -> 1-10 Boss Citadel (400x224 widescreen!)
     private static final MapNode[] NODES = {
-        new MapNode(26,  134, "1-1",  new Color(0x46C956)), // Sunlit Glade
-        new MapNode(78,  120, "1-2",  new Color(0x5282C8)), // Firefly Canopy
-        new MapNode(132, 134, "1-3",  new Color(0x2EC4E6)), // Lilypad Lagoon
-        new MapNode(188, 136, "1-4",  new Color(0x38D9E8)), // Driftwood Rapids
-        new MapNode(246, 134, "1-5",  new Color(0x1E96FF)), // Open Atoll
-        new MapNode(292, 110, "1-6",  new Color(0x4EE2EC)), // Skyward Shoals
-        new MapNode(226,  84, "1-7",  new Color(0x63C5F2)), // Sky Islands
-        new MapNode(118,  64, "1-8",  new Color(0x70D6FF)), // Windward Isles
-        new MapNode(186,  48, "1-9",  new Color(0xB36BFF)), // Starlit Summit
-        new MapNode(268,  43, "1-10", new Color(0xFF4769))  // Clockwork Queen Boss!
+        new MapNode(34,  158, "1-1",  new Color(0x46C956)), // Sunlit Glade
+        new MapNode(98,  142, "1-2",  new Color(0x5282C8)), // Firefly Canopy
+        new MapNode(166, 158, "1-3",  new Color(0x2EC4E6)), // Lilypad Lagoon
+        new MapNode(236, 160, "1-4",  new Color(0x38D9E8)), // Driftwood Rapids
+        new MapNode(308, 158, "1-5",  new Color(0x1E96FF)), // Open Atoll
+        new MapNode(362, 130, "1-6",  new Color(0x4EE2EC)), // Skyward Shoals
+        new MapNode(282, 100, "1-7",  new Color(0x63C5F2)), // Sky Islands
+        new MapNode(148,  76, "1-8",  new Color(0x70D6FF)), // Windward Isles
+        new MapNode(236,  56, "1-9",  new Color(0xB36BFF)), // Starlit Summit
+        new MapNode(332,  48, "1-10", new Color(0xFF4769))  // Clockwork Queen Boss!
     };
 
     private final GameContext ctx;
@@ -71,9 +71,9 @@ public final class WorldMapState implements GameState {
 
         // Fixed seed for crisp twinkling stars in the upper stratosphere band
         Random rng = new Random(77L);
-        this.stars = new Star[28];
+        this.stars = new Star[36];
         for (int i = 0; i < stars.length; i++) {
-            stars[i] = new Star(8 + rng.nextInt(GameContext.LOGICAL_WIDTH - 16), 20 + rng.nextInt(46), rng.nextDouble() * Math.PI * 2);
+            stars[i] = new Star(8 + rng.nextInt(GameContext.LOGICAL_WIDTH - 16), 20 + rng.nextInt(58), rng.nextDouble() * Math.PI * 2);
         }
 
         MapNode start = nodeFor(selectedIndex);
@@ -180,12 +180,12 @@ public final class WorldMapState implements GameState {
 
     private void renderOverworldLandscape(Graphics2D g, int w, int h) {
         // 1. Continuous sky-to-stratosphere gradient (deep starry indigo -> azure -> sunlit sky)
-        g.setPaint(new GradientPaint(0, 16, new Color(0x0E1844), 0, 68, new Color(0x2B63C2)));
-        g.fillRect(0, 16, w, 54);
-        g.setPaint(new GradientPaint(0, 68, new Color(0x2B63C2), 0, 122, new Color(0x88DCFF)));
-        g.fillRect(0, 68, w, 56);
-        g.setPaint(new GradientPaint(0, 122, new Color(0x88DCFF), 0, h, new Color(0xFFEFC6)));
-        g.fillRect(0, 122, w, h - 122);
+        g.setPaint(new GradientPaint(0, 16, new Color(0x0E1844), 0, 82, new Color(0x2B63C2)));
+        g.fillRect(0, 16, w, 68);
+        g.setPaint(new GradientPaint(0, 82, new Color(0x2B63C2), 0, 146, new Color(0x88DCFF)));
+        g.fillRect(0, 82, w, 66);
+        g.setPaint(new GradientPaint(0, 146, new Color(0x88DCFF), 0, h, new Color(0xFFEFC6)));
+        g.fillRect(0, 146, w, h - 146);
 
         // 2. Stratosphere stars, pastel aurora & crescent moon at the top
         for (Star s : stars) {
@@ -194,140 +194,138 @@ public final class WorldMapState implements GameState {
             g.setColor(new Color(255, 250, 215, alpha));
             g.fillRect(s.x(), s.y(), 1, 1);
         }
-        for (int x = 0; x < w; x += 4) {
-            int ay = (int) (34 + Math.sin(x * 0.025 + time * 0.7) * 5.0);
+        for (int x = 0; x < w; x += 2) {
+            int ay = (int) (40 + Math.sin(x * 0.022 + time * 0.7) * 6.0);
             g.setColor(new Color(120, 245, 210, 32));
-            g.fillRect(x, ay, 4, 6);
+            g.fillRect(x, ay, 2, 7);
             g.setColor(new Color(175, 130, 255, 24));
-            g.fillRect(x, ay + 4, 4, 5);
+            g.fillRect(x, ay + 5, 2, 6);
         }
-        int mx = 42;
-        int my = 34;
+        int mx = 52;
+        int my = 40;
         g.setColor(new Color(255, 248, 200, 38));
-        g.fillOval(mx - 16, my - 16, 32, 32);
-        Area crescent = new Area(new Ellipse2D.Double(mx - 8, my - 8, 16, 16));
-        crescent.subtract(new Area(new Ellipse2D.Double(mx - 3, my - 10, 13, 13)));
+        g.fillOval(mx - 18, my - 18, 36, 36);
+        Area crescent = new Area(new Ellipse2D.Double(mx - 9, my - 9, 18, 18));
+        crescent.subtract(new Area(new Ellipse2D.Double(mx - 3, my - 11, 15, 15)));
         g.setColor(new Color(255, 246, 185));
         g.fill(crescent);
 
         // 3. Soft cloud band separating ground biomes from floating sky islands
         g.setColor(new Color(255, 253, 245, 180));
-        int cloudDrift = (int) ((time * 4.0) % 64);
-        for (int x = -64 + cloudDrift; x < w + 64; x += 56) {
-            g.fillOval(x, 98, 42, 16);
-            g.fillOval(x + 18, 93, 32, 15);
+        int cloudDrift = (int) ((time * 4.5) % 72);
+        for (int x = -72 + cloudDrift; x < w + 72; x += 64) {
+            g.fillOval(x, 114, 48, 18);
+            g.fillOval(x + 22, 108, 38, 17);
         }
 
         // 4. Lower ground world: Forest (1-1, 1-2) flowing into wide Lagoon Sea (1-3, 1-4, 1-5, 1-6)
-        // Distant pine hills behind canopy
         g.setColor(new Color(0x27685B));
-        g.fillOval(42, 102, 78, 46);
+        g.fillOval(54, 120, 96, 56);
         g.setColor(new Color(0x3D8B74));
-        g.fillOval(-22, 114, 98, 54);
+        g.fillOval(-28, 134, 122, 66);
 
-        // Wide sparkling Lagoon Sea spanning the lower center-right (drawn BEFORE the meadow peninsula!)
+        // Wide sparkling Lagoon Sea spanning the lower center-right
         g.setColor(new Color(0x1E96FF));
-        g.fillRect(98, 124, 222, 46);
+        g.fillRect(122, 146, w - 122, 54);
         g.setColor(new Color(0x2EC4E6));
-        g.fillOval(108, 120, 204, 34);
+        g.fillOval(134, 142, 260, 42);
 
         // Main sunlit meadow & twilight ridge peninsula curving smoothly into the lagoon shore
         g.setColor(new Color(0x46C956));
-        g.fillOval(-26, 124, 138, 50);
+        g.fillOval(-32, 146, 172, 60);
         g.setColor(new Color(0x2F9E57));
-        g.fillOval(46, 110, 68, 38);
+        g.fillOval(58, 130, 86, 46);
 
         // Animated water shimmer ripples across all 4 water biomes
         g.setColor(new Color(190, 248, 255, 165));
-        int shimmer = (int) (Math.sin(time * 3.5) * 3);
-        g.fillRect(122 + shimmer, 146, 12, 1);
-        g.fillRect(164 - shimmer, 127, 14, 1);
-        g.fillRect(216 + shimmer, 144, 12, 1);
-        g.fillRect(274 - shimmer, 136, 14, 1);
+        int shimmer = (int) (Math.sin(time * 3.5) * 4);
+        g.fillRect(154 + shimmer, 172, 16, 1);
+        g.fillRect(208 - shimmer, 150, 18, 1);
+        g.fillRect(272 + shimmer, 170, 16, 1);
+        g.fillRect(340 - shimmer, 160, 18, 1);
 
         // Cute lilypads at 1-3, miniature gliding raft at 1-4, grassy sea-atoll at 1-5, & floating sea-islet at 1-6!
         g.setColor(new Color(0x46C956));
-        g.fillOval(116, 138, 10, 5);
-        g.fillOval(146, 142, 11, 5);
-        int raftDrift = (int) Math.round(Math.sin(time * 2.3) * 9.0);
-        int rfx = 160 + raftDrift;
-        int rfy = 123;
+        g.fillOval(146, 164, 12, 6);
+        g.fillOval(184, 168, 13, 6);
+        int raftDrift = (int) Math.round(Math.sin(time * 2.3) * 11.0);
+        int rfx = 202 + raftDrift;
+        int rfy = 146;
         g.setColor(Palette.OUTLINE);
-        g.fillRect(rfx - 1, rfy - 1, 12, 5);
+        g.fillRect(rfx - 1, rfy - 1, 14, 5);
         g.setColor(new Color(0x46C956));
-        g.fillRect(rfx, rfy, 10, 2);
+        g.fillRect(rfx, rfy, 12, 2);
         g.setColor(new Color(0x9E603B));
-        g.fillRect(rfx, rfy + 2, 10, 1);
+        g.fillRect(rfx, rfy + 2, 12, 1);
         // Tiny grassy sea atoll mound around 1-5
         g.setColor(new Color(0x9E603B));
-        g.fillOval(232, 132, 28, 9);
+        g.fillOval(290, 156, 36, 11);
         g.setColor(new Color(0x46C956));
-        g.fillOval(232, 130, 28, 7);
+        g.fillOval(290, 153, 36, 8);
         // Floating islet hovering right above the sea for 1-6 Skyward Shoals!
-        drawFloatingIslandBase(g, 292, 114, 28, new Color(0x46C956), new Color(0x9E603B));
+        drawFloatingIslandBase(g, 362, 134, 34, new Color(0x46C956), new Color(0x9E603B));
 
         // Mini pine silhouettes around 1-1 / 1-2 + twinkling forest fireflies
-        drawMiniPine(g, 60, 112, new Color(0x1B5946));
-        drawMiniPine(g, 96, 108, new Color(0x1B5946));
-        drawMiniPine(g, 12, 124, new Color(0x248A4B));
-        for (int i = 0; i < 4; i++) {
-            int fx = 62 + i * 12 + (int) (Math.sin(time * 2.2 + i) * 3);
-            int fy = 108 + (i % 2) * 8 + (int) (Math.cos(time * 2.7 + i) * 2);
+        drawMiniPine(g, 74, 132, new Color(0x1B5946));
+        drawMiniPine(g, 118, 128, new Color(0x1B5946));
+        drawMiniPine(g, 16, 146, new Color(0x248A4B));
+        for (int i = 0; i < 5; i++) {
+            int fx = 76 + i * 14 + (int) (Math.sin(time * 2.2 + i) * 3);
+            int fy = 128 + (i % 2) * 9 + (int) (Math.cos(time * 2.7 + i) * 2);
             g.setColor(Palette.FIREFLY_CORE);
             g.fillRect(fx, fy, 2, 2);
         }
 
-        // 5. Floating Sky Island silhouettes for Stages 1-7, 1-8, and 1-9!
-        // Stage 1-7 Sky Islands (mid-right)
-        drawFloatingIslandBase(g, 226, 88, 42, new Color(0x46C956), new Color(0x9E603B));
+        // 5. Floating Sky Island silhouettes for Stages 1-7, 1-8, 1-9, and 1-10!
+        drawFloatingIslandBase(g, 282, 104, 50, new Color(0x46C956), new Color(0x9E603B));
         g.setColor(new Color(0x8FA3AD));
-        g.fillRect(238, 75, 6, 8);
+        g.fillRect(298, 90, 7, 10);
         g.setColor(new Color(0xC2D4DB));
-        g.fillRect(239, 76, 2, 2);
+        g.fillRect(299, 91, 2, 2);
 
-        // Stage 1-8 Windward Isles (upper center-left) + tiny live gliding sky platform!
-        drawFloatingIslandBase(g, 118, 68, 30, new Color(0x46C956), new Color(0x9E603B));
-        int platDrift = (int) Math.round(Math.sin(time * 2.0) * 14.0);
-        int mpx = 166 + platDrift;
-        int mpy = 75;
+        // Stage 1-8 Windward Isles + tiny live gliding sky platform!
+        drawFloatingIslandBase(g, 148, 80, 38, new Color(0x46C956), new Color(0x9E603B));
+        int platDrift = (int) Math.round(Math.sin(time * 2.0) * 18.0);
+        int mpx = 208 + platDrift;
+        int mpy = 88;
         g.setColor(new Color(255, 253, 245, 95));
-        for (int rx = 152; rx <= 192; rx += 5) g.fillRect(rx, mpy + 2, 2, 1);
+        for (int rx = 188; rx <= 240; rx += 6) g.fillRect(rx, mpy + 2, 2, 1);
         g.setColor(Palette.OUTLINE);
-        g.fillRect(mpx - 1, mpy - 1, 14, 6);
+        g.fillRect(mpx - 1, mpy - 1, 16, 6);
         g.setColor(new Color(0x46C956));
-        g.fillRect(mpx, mpy, 12, 2);
+        g.fillRect(mpx, mpy, 14, 2);
         g.setColor(new Color(0x9E603B));
-        g.fillRect(mpx, mpy + 2, 12, 2);
+        g.fillRect(mpx, mpy + 2, 14, 2);
         g.setColor(new Color(0x70D6FF));
         g.fillRect(mpx + 2, mpy + 4, 2, 1);
-        g.fillRect(mpx + 8, mpy + 4, 2, 1);
+        g.fillRect(mpx + 10, mpy + 4, 2, 1);
 
         // Stage 1-9 Starlit Summit island (upper center)
-        drawFloatingIslandBase(g, 186, 52, 36, new Color(0x46C956), new Color(0x9E603B));
+        drawFloatingIslandBase(g, 236, 60, 44, new Color(0x46C956), new Color(0x9E603B));
 
         // Stage 1-10 Clockwork Citadel Boss Fortress (top right peak) with iron ramparts & golden crown!
-        drawFloatingIslandBase(g, 268, 47, 48, new Color(0x748996), new Color(0x42525E));
+        drawFloatingIslandBase(g, 332, 52, 58, new Color(0x748996), new Color(0x42525E));
         g.setColor(Palette.OUTLINE);
-        g.fillRect(280, 31, 16, 15);
+        g.fillRect(346, 35, 18, 16);
         g.setColor(new Color(0x5B6E78));
-        g.fillRect(281, 32, 14, 13);
+        g.fillRect(347, 36, 16, 14);
         g.setColor(new Color(0x9EB2BC));
-        g.fillRect(281, 32, 14, 2);
+        g.fillRect(347, 36, 16, 2);
         // Battlements + glowing crimson boss window + tiny golden crown
         g.setColor(Palette.OUTLINE);
-        g.fillRect(281, 28, 4, 4);
-        g.fillRect(286, 28, 4, 4);
-        g.fillRect(291, 28, 4, 4);
+        g.fillRect(347, 32, 4, 4);
+        g.fillRect(353, 32, 4, 4);
+        g.fillRect(359, 32, 4, 4);
         g.setColor(new Color(0x748996));
-        g.fillRect(282, 29, 2, 3);
-        g.fillRect(287, 29, 2, 3);
-        g.fillRect(292, 29, 2, 3);
+        g.fillRect(348, 33, 2, 3);
+        g.fillRect(354, 33, 2, 3);
+        g.fillRect(360, 33, 2, 3);
         g.setColor(new Color(0xFF4769));
-        g.fillRect(286, 36, 4, 5);
+        g.fillRect(353, 40, 4, 6);
         g.setColor(Palette.TEXT_GOLD);
         g.fillPolygon(
-            new int[]{284, 286, 288, 290, 292, 292, 284},
-            new int[]{28, 24, 27, 24, 28, 29, 29},
+            new int[]{351, 353, 355, 357, 359, 359, 351},
+            new int[]{32, 27, 30, 27, 32, 33, 33},
             7
         );
     }
@@ -441,17 +439,17 @@ public final class WorldMapState implements GameState {
         g.setFont(SMALL_FONT);
         drawShadow(g, "WORLD MAP", 68, 11, Palette.TEXT_MINT);
 
-        // Show current Lives (Silver-Orb) + Firefly Jars ([U] Upgrades!) right in the World Map top bar
-        g.drawImage(ctx.sprites().miniExtraLife.image(), 126, 4, null);
-        drawShadow(g, "x" + ctx.lives(), 135, 11, ctx.lives() <= 1 ? Palette.TEXT_CORAL : new Color(0xE4F1F8));
+        // Show current Lives (Silver-Orb) + Firefly Jars ([U] Upgrades!) cleanly spaced in 400px header
+        g.drawImage(ctx.sprites().miniExtraLife.image(), 156, 4, null);
+        drawShadow(g, "x" + ctx.lives(), 166, 11, ctx.lives() <= 1 ? Palette.TEXT_CORAL : new Color(0xE4F1F8));
 
-        g.drawImage(ctx.sprites().miniFirefly.image(), 153, 5, null);
+        g.drawImage(ctx.sprites().miniFirefly.image(), 196, 5, null);
         boolean upReady = ctx.canAffordHeartUpgrade();
-        String jarLabel = upReady ? (ctx.fireflyJars() + " [U]!") : String.valueOf(ctx.fireflyJars());
+        String jarLabel = upReady ? (ctx.fireflyJars() + " [U] Upgrade!") : (ctx.fireflyJars() + " Jars");
         Color jarColor = upReady
             ? ((((int) (time * 6.0) % 2) == 0) ? Palette.TEXT_GOLD : Color.WHITE)
             : Palette.FIREFLY_CORE;
-        drawShadow(g, jarLabel, 162, 11, jarColor);
+        drawShadow(g, jarLabel, 206, 11, jarColor);
 
         String heroBadge = "[A] " + ctx.heroKind().displayName();
         FontMetrics fm = g.getFontMetrics();

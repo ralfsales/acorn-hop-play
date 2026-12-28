@@ -13,8 +13,10 @@ import java.util.Set;
  */
 public final class GameContext {
 
-    public static final int LOGICAL_WIDTH = 320;
-    public static final int LOGICAL_HEIGHT = 192;
+    /** Widescreen 16:9 logical viewport (25 x 14 tiles) rendered at 3x HD (1200x672). */
+    public static final int LOGICAL_WIDTH = 400;
+    public static final int LOGICAL_HEIGHT = 224;
+    public static final int RENDER_SCALE = 3;
 
     public static final int STARTING_LIVES = 3;
     public static final int MAX_LIVES = 9;

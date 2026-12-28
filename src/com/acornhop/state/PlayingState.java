@@ -2107,43 +2107,43 @@ public final class PlayingState implements GameState {
 
         // Lives counter (shimmery Silver-Orb icon + xLives)
         g.setFont(HUD_FONT);
-        g.drawImage(ctx.sprites().miniExtraLife.image(), 55, 5, null);
+        g.drawImage(ctx.sprites().miniExtraLife.image(), 60, 5, null);
         Color lifeColor = ctx.lives() <= 1 ? Palette.TEXT_CORAL : new Color(0xE4F1F8);
-        drawShadowText(g, "x" + ctx.lives(), 63, 12, lifeColor);
+        drawShadowText(g, "x" + ctx.lives(), 69, 12, lifeColor);
 
         // Light Poles remaining (MAIN GOAL!) — or Fox Quest (1-1) / Boss Arena (1-10)!
         if (tileMap.getLevelData().foxTutorialOnly()) {
-            g.drawImage(ctx.sprites().miniHeart.image(), 78, 6, null);
-            drawShadowText(g, "Frog", 86, 12, Palette.TEXT_MINT);
+            g.drawImage(ctx.sprites().miniHeart.image(), 90, 6, null);
+            drawShadowText(g, "Frog", 99, 12, Palette.TEXT_MINT);
         } else if (tileMap.getLevelData().bossStage()) {
             boolean done = (boss == null || boss.isDefeated());
-            g.drawImage(done ? ctx.sprites().miniLightPoleOff.image() : ctx.sprites().miniFirefly.image(), 78, 6, null);
-            drawShadowText(g, done ? "WIN!" : "BOSS", 87, 12, done ? Palette.TEXT_MINT : Palette.TEXT_CORAL);
+            g.drawImage(done ? ctx.sprites().miniLightPoleOff.image() : ctx.sprites().miniFirefly.image(), 90, 6, null);
+            drawShadowText(g, done ? "WIN!" : "BOSS", 99, 12, done ? Palette.TEXT_MINT : Palette.TEXT_CORAL);
         } else {
             int litCount = countLitPoles();
             int totalPoles = lightPoles.size();
             var poleIcon = litCount > 0 ? ctx.sprites().miniLightPoleOn : ctx.sprites().miniLightPoleOff;
-            g.drawImage(poleIcon.image(), 78, 5, null);
-            drawShadowText(g, litCount + "/" + totalPoles, 87, 12, litCount == 0 ? Palette.TEXT_MINT : Palette.TEXT_GOLD);
+            g.drawImage(poleIcon.image(), 90, 5, null);
+            drawShadowText(g, litCount + "/" + totalPoles, 99, 12, litCount == 0 ? Palette.TEXT_MINT : Palette.TEXT_GOLD);
         }
 
-        g.drawImage(ctx.sprites().miniAcorn.image(), 109, 5, null);
-        drawShadowText(g, String.valueOf(totalAcorns), 118, 12, Palette.TEXT_CREAM);
+        g.drawImage(ctx.sprites().miniAcorn.image(), 128, 5, null);
+        drawShadowText(g, String.valueOf(totalAcorns), 138, 12, Palette.TEXT_CREAM);
 
         // Spendable Firefly Jars (pulses gold when >= 10 Jars ready to claim +1 Max Heart via [U]!)
         boolean upgradeReady = ctx.canAffordHeartUpgrade();
-        g.drawImage(ctx.sprites().miniFirefly.image(), 130, 6, null);
+        g.drawImage(ctx.sprites().miniFirefly.image(), 156, 6, null);
         Color jarColor = upgradeReady
             ? ((((int) (frogAnimTime * 6.0) % 2) == 0) ? Palette.TEXT_GOLD : Color.WHITE)
             : Palette.FIREFLY_CORE;
-        drawShadowText(g, String.valueOf(ctx.fireflyJars()), 139, 12, jarColor);
+        drawShadowText(g, String.valueOf(ctx.fireflyJars()), 166, 12, jarColor);
 
         // Ally Taming Slots (1..3 unlocked via crystals) + Crystal counter
         TamingStats taming = TamingStats.forCrystals(tamingCrystals);
         List<Critter> activeAllyList = getActiveAllies();
         int activeAllies = activeAllyList.size();
         Critter highlightedAlly = player.isMounted() ? player.getMountedAlly() : preferredAlly;
-        int slotStartX = 154;
+        int slotStartX = 188;
         for (int i = 0; i < TamingStats.MAX_SLOTS_CAP; i++) {
             int sx = slotStartX + i * 7;
             if (i < activeAllies) {
@@ -2162,8 +2162,8 @@ public final class PlayingState implements GameState {
             }
         }
 
-        g.drawImage(ctx.sprites().miniCrystal.image(), 177, 5, null);
-        drawShadowText(g, String.valueOf(tamingCrystals), 185, 12, Palette.TEXT_VIOLET);
+        g.drawImage(ctx.sprites().miniCrystal.image(), 214, 5, null);
+        drawShadowText(g, String.valueOf(tamingCrystals), 223, 12, Palette.TEXT_VIOLET);
 
         // Mount ability / Fox power / ride / upgrade prompt (right)
         g.setFont(SMALL_FONT);

@@ -171,14 +171,14 @@ public final class BackgroundRenderer {
 
     private void drawAuroraRibbon(Graphics2D g, double offset, double alt) {
         int baseAlpha = (int) (26 + alt * 26);
-        for (int x = 0; x < width; x += 4) {
+        for (int x = 0; x < width; x += 2) {
             double wave = Math.sin((x + offset) * 0.025 + time * 0.7) * 8.0
                 + Math.cos((x + offset) * 0.012 - time * 0.4) * 5.0;
             int y = (int) (34 + wave);
             g.setColor(new Color(120, 245, 210, baseAlpha));
-            g.fillRect(x, y, 4, 10);
+            g.fillRect(x, y, 2, 10);
             g.setColor(new Color(175, 130, 255, Math.max(12, baseAlpha - 10)));
-            g.fillRect(x, y + 6, 4, 8);
+            g.fillRect(x, y + 6, 2, 8);
         }
     }
 
@@ -247,10 +247,10 @@ public final class BackgroundRenderer {
 
     private void drawRollingHills(Graphics2D g, double offset, int baseY, Color color) {
         g.setColor(color);
-        for (int x = 0; x < width; x += 2) {
+        for (int x = 0; x < width; x++) {
             double world = x + offset;
             int h = (int) (Math.sin(world * 0.014) * 12 + Math.cos(world * 0.007) * 8);
-            g.fillRect(x, baseY + h, 2, height - (baseY + h));
+            g.fillRect(x, baseY + h, 1, height - (baseY + h));
         }
     }
 
