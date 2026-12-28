@@ -66,16 +66,9 @@ public final class LevelLibrary {
             }
         }
 
-        /** Builds a 3-tile recessed stone/dirt water basin with a submerged Water Token ('$') at its center! */
-        void waterTokenBasin(int centerCol, int waterRow, char basinFloor) {
-            fillRect(centerCol - 1, waterRow, centerCol + 1, waterRow, '~');
-            fillRect(centerCol - 1, waterRow + 1, centerCol + 1, waterRow + 1, basinFloor);
-            put(centerCol, waterRow, '$');
-        }
-
         /**
-         * Places the Sunflower Bud ('^') on the TOP-LEFT CORNER of an Iron Vault gate,
-         * the buried Vapor Machine ('@') at the very first tile in front of the gate
+         * Places the Sunflower Bud ('^', Grass token) on the TOP-LEFT CORNER of an Iron Vault gate,
+         * the buried Vapor Machine ('@', Water + Fire token) at the very first tile in front of the gate
          * (hidden behind bushes once the Sunflower vine climbs down!), plus a clean reach step.
          */
         void separatedElementalMechanisms(int vaultLeftCol, int floorRow, boolean solidStepOnly) {
@@ -238,8 +231,8 @@ public final class LevelLibrary {
         // 144 columns x 14 rows — Expanded Flight-Proof Puzzle Rapids (4 Iron-Sealed Vaults, ALL 5 Mechanics!):
         //   Zone 1 (0..35)   : Gliding raft '>' + IRON GRATE SKYWALK ('+') Seesaw Puzzle -> Vault #1 (cols 28..33, Pole #1 'Z')
         //                      Stand on Grate Skywalk (row 7), shoot DOWN [Frog F] to freeze water & tilt seesaw '%'!
-        //   Zone 2 (36..69)  : Raft 'M' + DOWN-DRAFT WIND ('v') + Separated 3-Element Gate Mechanisms
-        //                      (Sunflower '^' top-left corner col 56, '@' front tile col 55, submerged '$' cove col 47) -> Vault #2!
+        //   Zone 2 (36..69)  : Raft 'M' + DOWN-DRAFT WIND ('v') + Sunflower (Grass) & Vapor Machine (Water+Fire)
+        //                      (Sunflower '^' top-left corner col 56, '@' front tile col 55) -> Vault #2!
         //   Zone 3 (70..103) : Raft '<' + DUAL WEIGHT PLATES ('_' cols 85 & 96) — Tame bot & park w/ [W]! -> Vault #3 (cols 88..93, Pole #3 '1')
         //   Zone 4 (104..143): Raft '>' + MULTI-STAGE ICE-DROP CHAIN ('O' on 'I' behind Grate '+') -> Vault #4 (cols 129..134, Pole #4 '4') + Cabin 'G'!
         //         0         1         2         3         4         5         6         7         8         9        10        11        12        13        14
@@ -256,7 +249,7 @@ public final class LevelLibrary {
             "...............H............|....|......................|....|..........................|....|...................................|....|.........",
             "........>....==H..%.........|....|......M............=..|....|............<...........=.|....|.=............>...==...............|....|.........",
             "..P..A...U.....H.V.V........|.ZF.|....U................@|..ZA|..........U..T.B..._......|.1F.|.._..N......U..............S.......|.4F.|..A.G....",
-            "######~~~~~~##########~~~~~#HHHHHH##~~~~~~~~##~$~########HHHHHH#######~~~~~~~~##########HHHHHH##########~~~~~~~~####~~~~~#~~~~~##HHHHHH#########",
+            "######~~~~~~##########~~~~~#HHHHHH##~~~~~~~~#############HHHHHH#######~~~~~~~~##########HHHHHH##########~~~~~~~~####~~~~~#~~~~~##HHHHHH#########",
             "DDDDDD~~~~~~DDDDDDDDDD~~~~~DDDDDDDDD~~~~~~~~DDDDDDDDDDDDDDDDDDDDDDDDDD~~~~~~~~DDDDDDDDDDDDDDDDDDDDDDDDDD~~~~~~~~DDDD~~~~~D~~~~~DDDDDDDDDDDDDDDDD",
             "DDDDDD~~~~~~DDDDDDDDDD~~~~~DDDDDDDDD~~~~~~~~DDDDDDDDDDDDDDDDDDDDDDDDDD~~~~~~~~DDDDDDDDDDDDDDDDDDDDDDDDDD~~~~~~~~DDDD~~~~~D~~~~~DDDDDDDDDDDDDDDDD"
         };
@@ -284,14 +277,12 @@ public final class LevelLibrary {
         b.put(5, 10, 'A');
         b.put(11, 10, 'U');
 
-        // Atoll 1 (16..39): Separated 3-Element Gate Mechanisms -> Vault #1
-        //   ('^' atop gate col 31, buried '@' col 25, submerged '$' in ocean AFTER gate col 41!)
+        // Atoll 1 (16..39): Sunflower (Grass) + Bush-Hidden Vapor Machine (Water + Fire) -> Vault #1
         b.island(16, 39, 11, 13);
         b.fillRect(28, 2, 37, 5, 'v');
         b.put(18, 10, 'A');
         b.ironVault(30, 11, 'Z', 'A');
         b.separatedElementalMechanisms(30, 11, true);
-        b.put(41, 11, '$');
         b.put(44, 10, 'U');
 
         // Atoll 2 (48..77): Grate Skywalk Seesaw-to-Ice Vault #2 (solid terrain steps, zero mossy logs!)
@@ -320,10 +311,8 @@ public final class LevelLibrary {
         b.ironVault(102, 11, '1', 'F');
         b.put(119, 10, 'U');
 
-        // Atoll 4 (125..151): Separated 3-Element Gate Mechanisms -> Vault #4 + Cabin
-        //   (submerged '$' in ocean BEFORE gate col 123, buried '@' col 132, '^' atop gate col 138!)
+        // Atoll 4 (125..151): Sunflower (Grass) + Bush-Hidden Vapor Machine (Water + Fire) -> Vault #4 + Cabin
         b.island(125, 151, 11, 13);
-        b.put(123, 11, '$');
         b.put(126, 10, 'T');
         b.ironVault(137, 11, '3', 'F');
         b.separatedElementalMechanisms(137, 11, true);
@@ -352,11 +341,10 @@ public final class LevelLibrary {
         b.put(12, 8, 'M');
         b.put(10, 10, 'U');
 
-        // High Island 1 (16..37, row 7): Down-Draft Wind + Separated 3-Element Mechanisms -> Vault #1 ('1' at row 6!)
+        // High Island 1 (16..37, row 7): Down-Draft Wind + Sunflower & Vapor Machine -> Vault #1 ('1' at row 6!)
         b.island(16, 37, 7, 8);
         b.fillRect(28, 0, 35, 1, 'v');
-        b.put(17, 6, 'T');
-        b.waterTokenBasin(19, 7, 'D');
+        b.put(18, 6, 'T');
         b.ironVault(29, 7, '1', 'A');
         b.separatedElementalMechanisms(29, 7, false);
 
@@ -397,9 +385,8 @@ public final class LevelLibrary {
         b.put(117, 7, '>');
         b.put(115, 10, 'U');
 
-        // High Island 4 (120..141, row 7): Separated 3-Element Mechanisms -> Vault #4 ('3' at row 6!)
+        // High Island 4 (120..141, row 7): Sunflower & Vapor Machine -> Vault #4 ('3' at row 6!)
         b.island(120, 141, 7, 8);
-        b.waterTokenBasin(122, 7, 'D');
         b.ironVault(132, 7, '3', 'F');
         b.separatedElementalMechanisms(132, 7, false);
 
@@ -446,11 +433,10 @@ public final class LevelLibrary {
 
         b.fillRect(46, 9, 48, 9, '=');
 
-        // Island 3 (49..81, row 9): Down-Draft Wind + Separated 3-Element Mechanisms (Stone Sky-Basin!) -> Vault #2
+        // Island 3 (49..81, row 9): Down-Draft Wind + Sunflower & Vapor Machine -> Vault #2
         b.island(49, 81, 9, 10);
         b.fillRect(67, 1, 76, 3, 'v');
         b.put(51, 8, 'A');
-        b.waterTokenBasin(56, 9, 'S');
         b.ironVault(69, 9, '2', 'A');
         b.separatedElementalMechanisms(69, 9, false);
 
@@ -508,20 +494,18 @@ public final class LevelLibrary {
         b.put(10, 10, '>');
         b.put(15, 9, 'M');
 
-        // Islet 1 (18..43, row 9): Down-Draft Wind + Separated 3-Element Mechanisms -> Vault #1
+        // Islet 1 (18..43, row 9): Down-Draft Wind + Sunflower & Vapor Machine -> Vault #1
         b.island(18, 43, 9, 10);
         b.fillRect(32, 1, 41, 3, 'v');
-        b.waterTokenBasin(22, 9, 'S');
         b.ironVault(34, 9, '1', 'A');
         b.separatedElementalMechanisms(34, 9, false);
 
         b.put(47, 9, '<');
         b.put(52, 8, 'M');
 
-        // Islet 2 (56..81, row 8): Separated 3-Element Mechanisms -> Vault #2
+        // Islet 2 (56..81, row 8): Sunflower & Vapor Machine -> Vault #2
         b.island(56, 81, 8, 9);
         b.put(57, 7, 'T');
-        b.waterTokenBasin(61, 8, 'S');
         b.ironVault(72, 8, 'Y', 'F');
         b.separatedElementalMechanisms(72, 8, false);
 
@@ -578,10 +562,9 @@ public final class LevelLibrary {
         b.put(4, 18, 'A');
         b.put(10, 18, '>');
 
-        // Tier 1 (14..38, row 17): Separated 3-Element Mechanisms -> Vault #1
+        // Tier 1 (14..38, row 17): Sunflower & Vapor Machine -> Vault #1
         b.island(14, 38, 17, 18);
-        b.put(15, 16, 'T');
-        b.waterTokenBasin(19, 17, 'S');
+        b.put(16, 16, 'T');
         b.ironVault(30, 17, '1', 'F');
         b.separatedElementalMechanisms(30, 17, false);
 
@@ -600,10 +583,9 @@ public final class LevelLibrary {
         b.put(78, 12, 'M');
         b.put(82, 10, '<');
 
-        // Tier 3 (86..111, row 9): Aurora Down-Draft Wind + Separated 3-Element Mechanisms -> Vault #3
+        // Tier 3 (86..111, row 9): Aurora Down-Draft Wind + Sunflower & Vapor Machine -> Vault #3
         b.island(86, 111, 9, 10);
         b.fillRect(99, 1, 108, 3, 'v');
-        b.waterTokenBasin(90, 9, 'S');
         b.ironVault(101, 9, '3', 'F');
         b.separatedElementalMechanisms(101, 9, false);
 
