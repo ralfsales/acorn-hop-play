@@ -171,8 +171,8 @@ public final class PuzzleGate extends Entity {
     private static Color pipColorFor(PuzzleSwitch sw) {
         boolean on = sw.isActivated();
         return switch (sw.getKind()) {
-            case SPROUT_PEDESTAL -> on ? new Color(0x8CF279) : new Color(0x1E4D2C);
-            case STEAM_BOILER -> on ? Palette.STEAM : (sw.isPreheated() ? Palette.FIRE_ORANGE : new Color(0x52342A));
+            case SPROUT_PEDESTAL -> on ? Palette.TEXT_GOLD : new Color(0x1E4D2C);
+            case STEAM_BOILER -> on ? Palette.STEAM : (sw.isWaterFilled() ? Palette.WATER_SPLASH : new Color(0x52342A));
             case CRYO_CRYSTAL -> on ? Palette.WATER_SPLASH : new Color(0x1B4B6B);
             case FIRE_BRAZIER -> on ? Palette.FIRE_GOLD : new Color(0x5A2722);
             case PRESSURE_PLATE -> on ? Palette.TAME_PINK : new Color(0x4A3A52);

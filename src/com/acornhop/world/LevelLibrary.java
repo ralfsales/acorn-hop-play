@@ -74,21 +74,22 @@ public final class LevelLibrary {
         }
 
         /**
-         * Places the separated Grass Token ('^') atop an Iron Vault roof + buried Vapor Machine ('@')
-         * beside the gate + reachable step-up (either mossy log '=' or solid terrain '#' stair).
+         * Places the Sunflower Bud ('^') on the TOP-LEFT CORNER of an Iron Vault gate,
+         * the buried Vapor Machine ('@') at the very first tile in front of the gate
+         * (hidden behind bushes once the Sunflower vine climbs down!), plus a clean reach step.
          */
         void separatedElementalMechanisms(int vaultLeftCol, int floorRow, boolean solidStepOnly) {
-            // Grass Token Flower perched directly ON TOP of the Iron Gate roof
-            put(vaultLeftCol + 1, floorRow - 5, '^');
-            // Buried Vapor Machine beside the gate (surges up surrounded by bushes when Grass blooms!)
-            put(vaultLeftCol - 5, floorRow - 1, '@');
-            // Clean reach step to aim Frog Grass [D] onto the gate roof
+            // Sunflower Bud perched directly on the TOP-LEFT CORNER of the Iron Gate
+            put(vaultLeftCol, floorRow - 5, '^');
+            // Buried Vapor Machine at the very first tile in front of the gate (emerges hidden behind bushes!)
+            put(vaultLeftCol - 1, floorRow - 1, '@');
+            // Clean reach step clear of the emerging bush cluster (leftCol-2..leftCol-1)
             if (solidStepOnly) {
-                put(vaultLeftCol - 3, floorRow - 1, '#');
-                put(vaultLeftCol - 2, floorRow - 2, '#');
-                put(vaultLeftCol - 2, floorRow - 1, 'D');
+                put(vaultLeftCol - 4, floorRow - 1, '#');
+                put(vaultLeftCol - 3, floorRow - 2, '#');
+                put(vaultLeftCol - 3, floorRow - 1, 'D');
             } else {
-                put(vaultLeftCol - 2, floorRow - 2, '=');
+                put(vaultLeftCol - 3, floorRow - 2, '=');
             }
         }
 
@@ -238,7 +239,7 @@ public final class LevelLibrary {
         //   Zone 1 (0..35)   : Gliding raft '>' + IRON GRATE SKYWALK ('+') Seesaw Puzzle -> Vault #1 (cols 28..33, Pole #1 'Z')
         //                      Stand on Grate Skywalk (row 7), shoot DOWN [Frog F] to freeze water & tilt seesaw '%'!
         //   Zone 2 (36..69)  : Raft 'M' + DOWN-DRAFT WIND ('v') + Separated 3-Element Gate Mechanisms
-        //                      ('^' atop gate col 58, '@' buried col 52, submerged '$' in lagoon cove col 47) -> Vault #2!
+        //                      (Sunflower '^' top-left corner col 56, '@' front tile col 55, submerged '$' cove col 47) -> Vault #2!
         //   Zone 3 (70..103) : Raft '<' + DUAL WEIGHT PLATES ('_' cols 85 & 96) — Tame bot & park w/ [W]! -> Vault #3 (cols 88..93, Pole #3 '1')
         //   Zone 4 (104..143): Raft '>' + MULTI-STAGE ICE-DROP CHAIN ('O' on 'I' behind Grate '+') -> Vault #4 (cols 129..134, Pole #4 '4') + Cabin 'G'!
         //         0         1         2         3         4         5         6         7         8         9        10        11        12        13        14
@@ -250,11 +251,11 @@ public final class LevelLibrary {
             "........................................................vvvvvvvv..................................................HHH...........................",
             "........................................................vvvvvvvv..................................................H.H...........................",
             "........................................................vvvvvvvv..................................................HOH...........................",
-            ".........................A.A..............................^.......................................................+IH...........................",
+            ".........................A.A............................^.........................................................+IH...........................",
             "...............+++++++++++++HHHHHH......................HHHHHH..........................HHHHHH..................==H.H............HHHHHH.........",
             "...............H............|....|......................|....|..........................|....|...................................|....|.........",
-            "........>....==H..%.........|....|......M..............=|....|............<...........=.|....|.=............>...==...............|....|.........",
-            "..P..A...U.....H.V.V........|.ZF.|....U.............@...|..ZA|..........U..T.B..._......|.1F.|.._..N......U..............S.......|.4F.|..A.G....",
+            "........>....==H..%.........|....|......M............=..|....|............<...........=.|....|.=............>...==...............|....|.........",
+            "..P..A...U.....H.V.V........|.ZF.|....U................@|..ZA|..........U..T.B..._......|.1F.|.._..N......U..............S.......|.4F.|..A.G....",
             "######~~~~~~##########~~~~~#HHHHHH##~~~~~~~~##~$~########HHHHHH#######~~~~~~~~##########HHHHHH##########~~~~~~~~####~~~~~#~~~~~##HHHHHH#########",
             "DDDDDD~~~~~~DDDDDDDDDD~~~~~DDDDDDDDD~~~~~~~~DDDDDDDDDDDDDDDDDDDDDDDDDD~~~~~~~~DDDDDDDDDDDDDDDDDDDDDDDDDD~~~~~~~~DDDD~~~~~D~~~~~DDDDDDDDDDDDDDDDD",
             "DDDDDD~~~~~~DDDDDDDDDD~~~~~DDDDDDDDD~~~~~~~~DDDDDDDDDDDDDDDDDDDDDDDDDD~~~~~~~~DDDDDDDDDDDDDDDDDDDDDDDDDD~~~~~~~~DDDD~~~~~D~~~~~DDDDDDDDDDDDDDDDD"

@@ -143,19 +143,16 @@ public final class TileMap {
         }
 
         // 2. Any STEAM_BOILER ('@') sharing a vault group with a SPROUT_PEDESTAL ('^') starts
-        //    submerged underground and rises wrapped in bushes once the Grass Token Flower blooms!
+        //    submerged underground and spawns hidden behind bushes once the Sunflower vine climbs down!
         for (PuzzleSwitch sw : initialSwitches) {
             if (sw.getKind() == PuzzleSwitch.Kind.STEAM_BOILER) {
-                boolean hasGrassTrigger = false;
                 for (PuzzleSwitch other : initialSwitches) {
                     if (other.getVaultGroupId() == sw.getVaultGroupId()
                             && other.getKind() == PuzzleSwitch.Kind.SPROUT_PEDESTAL) {
-                        hasGrassTrigger = true;
+                        sw.setSubmergedUnderground(true);
+                        other.setVineDropTiles(Math.max(1, sw.getTileRow() - other.getTileRow()));
                         break;
                     }
-                }
-                if (hasGrassTrigger) {
-                    sw.setSubmergedUnderground(true);
                 }
             }
         }
@@ -545,12 +542,14 @@ public final class TileMap {
     }
 
     /**
-     * Sprouts surrounding Bushes around an emerging Vapor/Steam Machine at (col, row) without
-     * overwriting solid terrain, gates, or water. Returns the list of newly sprouted bush cells.
+     * Sprouts Bush tiles directly covering & fronting an emerging Vapor Machine at (col, row)
+     * (right in front of the Iron Gate!), hiding it behind bushes until the player burns them away!
      */
     public List<int[]> spawnBushesAround(int col, int row) {
         List<int[]> sprouted = new ArrayList<>();
-        int[][] offsets = {{-1, 0}, {1, 0}, {0, -1}};
+        // Cover the Vapor Machine's own tile (col, row) and the tile right in front (col - 1, row)
+        // so it emerges hidden behind lush ground bushes without leaving a floating bush over the chimney!
+        int[][] offsets = {{0, 0}, {-1, 0}};
         for (int[] off : offsets) {
             int bc = col + off[0];
             int br = row + off[1];
