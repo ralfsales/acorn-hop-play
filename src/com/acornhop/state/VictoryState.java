@@ -83,12 +83,18 @@ public final class VictoryState implements GameState {
         var heroSprites = ctx.sprites().hero(ctx.heroKind());
         PixelSprite sprite = hop > 3 ? heroSprites.jump() : heroSprites.idle0();
         g.drawImage(sprite.image(false), w / 2 - 14, floorY - 16 - hop, null);
+    }
 
-        // Celebration card
+    @Override
+    public void renderHudHd(Graphics2D g) {
+        int w = GameContext.LOGICAL_WIDTH;
+        int h = GameContext.LOGICAL_HEIGHT;
+
+        // Celebration card in crisp HD typography
         int boxW = 232;
         int boxH = 98;
         int bx = (w - boxW) / 2;
-        int by = 14;
+        int by = 18;
         g.setColor(Palette.UI_BG);
         g.fillRoundRect(bx, by, boxW, boxH, 10, 10);
         g.setColor(Palette.UI_BORDER);

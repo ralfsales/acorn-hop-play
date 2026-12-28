@@ -33,6 +33,12 @@ public final class StateMachine {
         }
     }
 
+    public void renderHudHd(Graphics2D g) {
+        if (current != null) {
+            current.renderHudHd(g);
+        }
+    }
+
     public GameState getCurrent() {
         return current;
     }

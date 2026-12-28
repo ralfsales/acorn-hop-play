@@ -169,8 +169,16 @@ public final class WorldMapState implements GameState {
 
         renderOverworldLandscape(g, w, h);
         renderTrailPaths(g);
-        renderStageNodes(g);
+        renderStageNodeMedallions(g);
         renderHeroOnMap(g);
+    }
+
+    @Override
+    public void renderHudHd(Graphics2D g) {
+        int w = GameContext.LOGICAL_WIDTH;
+        int h = GameContext.LOGICAL_HEIGHT;
+
+        renderStageNodeLabels(g);
         renderTopHeader(g, w);
         renderBottomStageCard(g, w, h);
         if (upgradeOverlay.isOpen()) {
@@ -370,8 +378,7 @@ public final class WorldMapState implements GameState {
         }
     }
 
-    private void renderStageNodes(Graphics2D g) {
-        g.setFont(BADGE_FONT);
+    private void renderStageNodeMedallions(Graphics2D g) {
         for (int i = 0; i < Math.min(levels.size(), NODES.length); i++) {
             MapNode node = NODES[i];
             boolean selected = (i == selectedIndex);
@@ -391,8 +398,15 @@ public final class WorldMapState implements GameState {
             g.fillOval(node.x() - 7, node.y() - 4, 14, 8);
             g.setColor(new Color(255, 255, 255, 110));
             g.fillOval(node.x() - 5, node.y() - 3, 6, 3);
+        }
+    }
 
-            // Stage number tag right beneath the node
+    private void renderStageNodeLabels(Graphics2D g) {
+        g.setFont(BADGE_FONT);
+        for (int i = 0; i < Math.min(levels.size(), NODES.length); i++) {
+            MapNode node = NODES[i];
+            boolean selected = (i == selectedIndex);
+            boolean cleared = ctx.isLevelCleared(i);
             String tag = cleared ? (node.shortTag() + "*") : node.shortTag();
             drawCenteredShadow(g, tag, node.x(), node.y() + 13, selected ? Palette.TEXT_GOLD : Palette.TEXT_CREAM);
         }

@@ -73,24 +73,6 @@ public final class TitleState implements GameState {
         g.drawImage(ctx.sprites().lightPoleOn.image(), 68, floorY - 16, null);
         g.drawImage(ctx.sprites().cozyCabin.image(), w - 58, floorY - 32, null);
 
-        // Animated title plaque
-        int titleBob = (int) Math.round(Math.sin(time * 2.6) * 2.5);
-        int boxW = 196;
-        int boxH = 44;
-        int boxX = (w - boxW) / 2;
-        int boxY = 20 + titleBob;
-
-        g.setColor(Palette.UI_BG);
-        g.fillRoundRect(boxX, boxY, boxW, boxH, 10, 10);
-        g.setColor(Palette.UI_BORDER);
-        g.drawRoundRect(boxX, boxY, boxW, boxH, 10, 10);
-
-        g.setFont(TITLE_FONT);
-        drawCenteredShadow(g, "ACORN HOP", w / 2, boxY + 25, Palette.TEXT_GOLD);
-
-        g.setFont(SUB_FONT);
-        drawCenteredShadow(g, "A Cozy Forest Platformer", w / 2, boxY + 38, Palette.TEXT_MINT);
-
         // Character selector pedestals (Fox vs Frog)
         boolean foxSelected = ctx.heroKind() == SpriteBank.HeroKind.FOX;
         int foxX = w / 2 - 42;
@@ -120,13 +102,37 @@ public final class TitleState implements GameState {
         int cx = selX + 8;
         g.setColor(Palette.TEXT_GOLD);
         g.fillPolygon(new int[]{cx - 4, cx + 4, cx}, new int[]{arrowY, arrowY, arrowY + 4}, 3);
+    }
+
+    @Override
+    public void renderHudHd(Graphics2D g) {
+        int w = GameContext.LOGICAL_WIDTH;
+        int h = GameContext.LOGICAL_HEIGHT;
+
+        // Animated title plaque in crisp HD typography
+        int titleBob = (int) Math.round(Math.sin(time * 2.6) * 2.5);
+        int boxW = 196;
+        int boxH = 44;
+        int boxX = (w - boxW) / 2;
+        int boxY = 20 + titleBob;
+
+        g.setColor(Palette.UI_BG);
+        g.fillRoundRect(boxX, boxY, boxW, boxH, 10, 10);
+        g.setColor(Palette.UI_BORDER);
+        g.drawRoundRect(boxX, boxY, boxW, boxH, 10, 10);
+
+        g.setFont(TITLE_FONT);
+        drawCenteredShadow(g, "ACORN HOP", w / 2, boxY + 25, Palette.TEXT_GOLD);
+
+        g.setFont(SUB_FONT);
+        drawCenteredShadow(g, "A Cozy Forest Platformer", w / 2, boxY + 38, Palette.TEXT_MINT);
 
         // Selected hero label & start prompt
         g.setFont(SUB_FONT);
-        drawCenteredShadow(g, "< " + ctx.heroKind().displayName() + " >", w / 2, 102, Palette.TEXT_CREAM);
+        drawCenteredShadow(g, "< " + ctx.heroKind().displayName() + " >", w / 2, 114, Palette.TEXT_CREAM);
 
         if ((int) (time * 2.4) % 2 == 0) {
-            drawCenteredShadow(g, "Press SPACE or ENTER to Play", w / 2, 120, Palette.TEXT_GOLD);
+            drawCenteredShadow(g, "Press SPACE or ENTER to Play", w / 2, 132, Palette.TEXT_GOLD);
         }
 
         g.setFont(HINT_FONT);

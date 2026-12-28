@@ -2062,8 +2062,14 @@ public final class PlayingState implements GameState {
         for (Particle particle : particles) {
             particle.render(g, camX, camY);
         }
+    }
 
-        // 4. Cozy pixel HUD bar + Boss Health Bar (Stage 1-10)
+    @Override
+    public void renderHudHd(Graphics2D g) {
+        int w = GameContext.LOGICAL_WIDTH;
+        int h = GameContext.LOGICAL_HEIGHT;
+
+        // 4. Cozy pixel HUD bar + Boss Health Bar (Stage 1-10) in crisp 3x HD text!
         renderHud(g, w);
         if (boss != null) {
             boss.renderHealthBar(g, w, h);

@@ -15,5 +15,9 @@ public interface GameState {
 
     void update(double dt, InputState input);
 
+    /** Renders the authentic 400x224 pixel-art world (scaled crisp nearest-neighbor to HD). */
     void render(Graphics2D g);
+
+    /** Renders HUD, labels, banners, and menus at native 3x HD resolution for razor-sharp text. */
+    default void renderHudHd(Graphics2D g) {}
 }
