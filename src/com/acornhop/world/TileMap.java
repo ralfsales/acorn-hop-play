@@ -54,6 +54,7 @@ public final class TileMap {
 
     private final LevelData levelData;
     private final TileType[][] grid;
+    private final boolean[][] originallyWater;
     private final int cols;
     private final int rows;
 
@@ -72,6 +73,8 @@ public final class TileMap {
     private int bossSpawnRow = -1;
 
     private final Map<Long, Double> burnTimers = new HashMap<>();
+    private final List<int[]> recentFloodedCells = new ArrayList<>();
+    private double waterFloodTimer;
     private double animTime;
 
     public TileMap(LevelData levelData) {
@@ -84,6 +87,7 @@ public final class TileMap {
         }
         this.cols = maxCols;
         this.grid = new TileType[rows][cols];
+        this.originallyWater = new boolean[rows][cols];
 
         for (int r = 0; r < rows; r++) {
             String line = lines[r];
@@ -94,6 +98,14 @@ public final class TileMap {
         }
         buildPuzzleGates();
         linkPuzzleSwitchesToVaults();
+
+        // Snapshot all original water body cells so water can reclaim empty spaces
+        // when Ice dams break or an entire water layer's Ice is melted/destroyed!
+        for (int r = 0; r < rows; r++) {
+            for (int c = 0; c < cols; c++) {
+                originallyWater[r][c] = (grid[r][c] == TileType.WATER);
+            }
+        }
     }
 
     private void linkPuzzleSwitchesToVaults() {
@@ -420,8 +432,8 @@ public final class TileMap {
     /**
      * Applies a Strider-Bot mounted Elemental Surface Trail transformation at tile (col, row):
      *  - WATER: WATER -> ICE, MAGMA -> OBSIDIAN
-     *  - FIRE : ICE -> WATER if water is directly on its left/right side, else AIR;
-     *           VINED_STONE/VINED_OBSIDIAN -> destroyed (AIR); BUSH -> burnt down (BURNING_BUSH -> AIR)
+     *  - FIRE : ICE -> WATER (always turns ice into water as usual for smooth skating!),
+     *           VINED_STONE/VINED_OBSIDIAN -> destroyed (AIR), BUSH -> burnt down (BURNING_BUSH -> AIR)
      *  - GRASS: STONE/OBSIDIAN -> VINED_STONE/VINED_OBSIDIAN
      */
     public ReactionOutcome applyStriderTrail(int col, int row, ElementType element) {
@@ -444,12 +456,8 @@ public final class TileMap {
 
         if (element == ElementType.FIRE) {
             if (current == TileType.ICE) {
-                if (hasSideWater(col, row)) {
-                    grid[row][col] = TileType.WATER;
-                    return new ReactionOutcome(Reaction.ICE_MELTED, col, row);
-                }
-                grid[row][col] = TileType.AIR;
-                return new ReactionOutcome(Reaction.ICE_EVAPORATED, col, row);
+                grid[row][col] = TileType.WATER;
+                return new ReactionOutcome(Reaction.ICE_MELTED, col, row);
             }
             if (current == TileType.VINED_STONE || current == TileType.VINED_OBSIDIAN) {
                 grid[row][col] = TileType.AIR;
@@ -658,6 +666,82 @@ public final class TileMap {
                 } else {
                     entry.setValue(remaining);
                 }
+            }
+        }
+
+        // Cellular water flooding: water reclaims empty originally-water spaces whenever
+        // a WATER cell touches them (left/right/above), OR when all Ice blocks sealing a
+        // surface water layer have been melted/destroyed! Dry underwater Ice tunnels stay
+        // intact as long as Ice dams hold the surrounding water back!
+        waterFloodTimer += dt;
+        while (waterFloodTimer >= 0.075) {
+            waterFloodTimer -= 0.075;
+            stepWaterFlooding();
+        }
+    }
+
+    /** Drains cells newly flooded with WATER on recent ticks so PlayingState can spawn splash FX. */
+    public List<int[]> pollFloodedCells() {
+        if (recentFloodedCells.isEmpty()) {
+            return List.of();
+        }
+        List<int[]> out = new ArrayList<>(recentFloodedCells);
+        recentFloodedCells.clear();
+        return out;
+    }
+
+    private void stepWaterFlooding() {
+        List<int[]> toFlood = new ArrayList<>();
+
+        // 1. Direct cellular inflow from left, right, or above into empty originally-water cells
+        for (int r = 0; r < rows; r++) {
+            for (int c = 0; c < cols; c++) {
+                if (grid[r][c] == TileType.AIR && originallyWater[r][c]) {
+                    boolean inflow = getTile(c - 1, r).isWater()
+                        || getTile(c + 1, r).isWater()
+                        || getTile(c, r - 1).isWater();
+                    if (inflow) {
+                        toFlood.add(new int[]{c, r});
+                    }
+                }
+            }
+        }
+
+        // 2. Full surface-layer re-flood: if an entire contiguous originally-water surface span
+        //    has ZERO Ice blocks left holding it back (all melted/destroyed!), flood that layer back!
+        for (int r = 0; r < rows; r++) {
+            int c = 0;
+            while (c < cols) {
+                if (!originallyWater[r][c]) {
+                    c++;
+                    continue;
+                }
+                int start = c;
+                boolean hasIce = false;
+                boolean hasAir = false;
+                boolean isSurfaceSpan = false;
+                while (c < cols && originallyWater[r][c]) {
+                    if (grid[r][c] == TileType.ICE) hasIce = true;
+                    if (grid[r][c] == TileType.AIR) hasAir = true;
+                    if (r == 0 || !originallyWater[r - 1][c]) isSurfaceSpan = true;
+                    c++;
+                }
+                if (isSurfaceSpan && !hasIce && hasAir) {
+                    for (int x = start; x < c; x++) {
+                        if (grid[r][x] == TileType.AIR) {
+                            toFlood.add(new int[]{x, r});
+                        }
+                    }
+                }
+            }
+        }
+
+        for (int[] cell : toFlood) {
+            int fc = cell[0];
+            int fr = cell[1];
+            if (grid[fr][fc] == TileType.AIR) {
+                grid[fr][fc] = TileType.WATER;
+                recentFloodedCells.add(cell);
             }
         }
     }

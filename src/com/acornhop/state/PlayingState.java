@@ -494,6 +494,16 @@ public final class PlayingState implements GameState {
 
         bg.update(dt);
         tileMap.update(dt);
+        List<int[]> flooded = tileMap.pollFloodedCells();
+        if (!flooded.isEmpty()) {
+            ctx.sound().playWaterSplash();
+            for (int[] cell : flooded) {
+                double fx = cell[0] * TileMap.TILE_SIZE + 8.0;
+                double fy = cell[1] * TileMap.TILE_SIZE + 8.0;
+                Particle.spawnSparkles(particles, rng, fx, fy, Palette.WATER_SPLASH, 6);
+                Particle.spawnSparkles(particles, rng, fx, fy, Palette.WATER_MINT, 4);
+            }
+        }
         updateParticles(dt);
         frogAnimTime += dt;
 
@@ -1692,11 +1702,10 @@ public final class PlayingState implements GameState {
         int surfaceRow = (int) Math.floor((player.getY() + player.getHeight() + 2) / TileMap.TILE_SIZE);
 
         if (element == ElementType.FIRE) {
-            // Melt Ice directly under feet only when it turns back into rideable WATER (has side water),
-            // and melt/evaporate Ice, burn Bushes, or shatter Vined blocks 1 tile behind!
+            // Melt Ice directly under & behind the Strider-Bot (Strider Fire Trail always melts Ice -> Water!)
+            // and burn Bushes / shatter Vined blocks 1 tile behind so you never drop into a pit!
             int behindCol = footCol - moveDir;
-            if (tileMap.getTile(footCol, surfaceRow) == com.acornhop.world.TileType.ICE
-                    && tileMap.hasSideWater(footCol, surfaceRow)) {
+            if (tileMap.getTile(footCol, surfaceRow) == com.acornhop.world.TileType.ICE) {
                 triggerStriderCell(footCol, surfaceRow, element);
             }
             triggerStriderCell(behindCol, surfaceRow, element);
