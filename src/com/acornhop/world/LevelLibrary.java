@@ -66,6 +66,32 @@ public final class LevelLibrary {
             }
         }
 
+        /** Builds a 3-tile recessed stone/dirt water basin with a submerged Water Token ('$') at its center! */
+        void waterTokenBasin(int centerCol, int waterRow, char basinFloor) {
+            fillRect(centerCol - 1, waterRow, centerCol + 1, waterRow, '~');
+            fillRect(centerCol - 1, waterRow + 1, centerCol + 1, waterRow + 1, basinFloor);
+            put(centerCol, waterRow, '$');
+        }
+
+        /**
+         * Places the separated Grass Token ('^') atop an Iron Vault roof + buried Vapor Machine ('@')
+         * beside the gate + reachable step-up (either mossy log '=' or solid terrain '#' stair).
+         */
+        void separatedElementalMechanisms(int vaultLeftCol, int floorRow, boolean solidStepOnly) {
+            // Grass Token Flower perched directly ON TOP of the Iron Gate roof
+            put(vaultLeftCol + 1, floorRow - 5, '^');
+            // Buried Vapor Machine beside the gate (surges up surrounded by bushes when Grass blooms!)
+            put(vaultLeftCol - 5, floorRow - 1, '@');
+            // Clean reach step to aim Frog Grass [D] onto the gate roof
+            if (solidStepOnly) {
+                put(vaultLeftCol - 3, floorRow - 1, '#');
+                put(vaultLeftCol - 2, floorRow - 2, '#');
+                put(vaultLeftCol - 2, floorRow - 1, 'D');
+            } else {
+                put(vaultLeftCol - 2, floorRow - 2, '=');
+            }
+        }
+
         /** Builds a sealed 3-col Iron Tower holding an Ice-Drop Boulder ('O') on Ice ('I') behind a Grate ('+'). */
         void iceDropShaft(int centerCol, int iceRow, boolean sealedToFloor, int floorRow) {
             int top = iceRow - 3;
@@ -211,7 +237,8 @@ public final class LevelLibrary {
         // 144 columns x 14 rows — Expanded Flight-Proof Puzzle Rapids (4 Iron-Sealed Vaults, ALL 5 Mechanics!):
         //   Zone 1 (0..35)   : Gliding raft '>' + IRON GRATE SKYWALK ('+') Seesaw Puzzle -> Vault #1 (cols 28..33, Pole #1 'Z')
         //                      Stand on Grate Skywalk (row 7), shoot DOWN [Frog F] to freeze water & tilt seesaw '%'!
-        //   Zone 2 (36..69)  : Raft 'M' + DOWN-DRAFT WIND ('v') + 3-Element Combo Lock ('!', '$', '^') -> Vault #2 (cols 57..62, Pole #2 'Z')
+        //   Zone 2 (36..69)  : Raft 'M' + DOWN-DRAFT WIND ('v') + Separated 3-Element Gate Mechanisms
+        //                      ('^' atop gate col 58, '@' buried col 52, submerged '$' in lagoon cove col 47) -> Vault #2!
         //   Zone 3 (70..103) : Raft '<' + DUAL WEIGHT PLATES ('_' cols 85 & 96) — Tame bot & park w/ [W]! -> Vault #3 (cols 88..93, Pole #3 '1')
         //   Zone 4 (104..143): Raft '>' + MULTI-STAGE ICE-DROP CHAIN ('O' on 'I' behind Grate '+') -> Vault #4 (cols 129..134, Pole #4 '4') + Cabin 'G'!
         //         0         1         2         3         4         5         6         7         8         9        10        11        12        13        14
@@ -223,12 +250,12 @@ public final class LevelLibrary {
             "........................................................vvvvvvvv..................................................HHH...........................",
             "........................................................vvvvvvvv..................................................H.H...........................",
             "........................................................vvvvvvvv..................................................HOH...........................",
-            ".........................A.A............................vvvvvvvv..................................................+IH...........................",
+            ".........................A.A..............................^.......................................................+IH...........................",
             "...............+++++++++++++HHHHHH......................HHHHHH..........................HHHHHH..................==H.H............HHHHHH.........",
             "...............H............|....|......................|....|..........................|....|...................................|....|.........",
-            "........>....==H..%.........|....|......M...............|....|............<...........=.|....|.=............>...==...............|....|.........",
-            "..P..A...U.....H.V.V........|.ZF.|....U........!..$..^..|.ZA.|..........U..T.B..._......|.1F.|.._..N......U..............S.......|.4F.|..A.G....",
-            "######~~~~~~##########~~~~~#HHHHHH##~~~~~~~~#############HHHHHH#######~~~~~~~~##########HHHHHH##########~~~~~~~~####~~~~~#~~~~~##HHHHHH#########",
+            "........>....==H..%.........|....|......M..............=|....|............<...........=.|....|.=............>...==...............|....|.........",
+            "..P..A...U.....H.V.V........|.ZF.|....U.............@...|..ZA|..........U..T.B..._......|.1F.|.._..N......U..............S.......|.4F.|..A.G....",
+            "######~~~~~~##########~~~~~#HHHHHH##~~~~~~~~##~$~########HHHHHH#######~~~~~~~~##########HHHHHH##########~~~~~~~~####~~~~~#~~~~~##HHHHHH#########",
             "DDDDDD~~~~~~DDDDDDDDDD~~~~~DDDDDDDDD~~~~~~~~DDDDDDDDDDDDDDDDDDDDDDDDDD~~~~~~~~DDDDDDDDDDDDDDDDDDDDDDDDDD~~~~~~~~DDDD~~~~~D~~~~~DDDDDDDDDDDDDDDDD",
             "DDDDDD~~~~~~DDDDDDDDDD~~~~~DDDDDDDDD~~~~~~~~DDDDDDDDDDDDDDDDDDDDDDDDDD~~~~~~~~DDDDDDDDDDDDDDDDDDDDDDDDDD~~~~~~~~DDDD~~~~~D~~~~~DDDDDDDDDDDDDDDDD"
         };
@@ -256,14 +283,15 @@ public final class LevelLibrary {
         b.put(5, 10, 'A');
         b.put(11, 10, 'U');
 
-        // Atoll 1 (16..39): Steam Boiler Vault #1
+        // Atoll 1 (16..39): Separated 3-Element Gate Mechanisms -> Vault #1
+        //   ('^' atop gate col 31, buried '@' col 25, submerged '$' in ocean AFTER gate col 41!)
         b.island(16, 39, 11, 13);
-        b.fillRect(28, 2, 37, 6, 'v');
+        b.fillRect(28, 2, 37, 5, 'v');
         b.put(18, 10, 'A');
-        b.put(21, 10, '@');
-        b.put(25, 10, '@');
         b.ironVault(30, 11, 'Z', 'A');
-        b.put(43, 10, 'U');
+        b.separatedElementalMechanisms(30, 11, true);
+        b.put(41, 11, '$');
+        b.put(44, 10, 'U');
 
         // Atoll 2 (48..77): Grate Skywalk Seesaw-to-Ice Vault #2 (solid terrain steps, zero mossy logs!)
         b.island(48, 59, 11, 13);
@@ -291,13 +319,13 @@ public final class LevelLibrary {
         b.ironVault(102, 11, '1', 'F');
         b.put(119, 10, 'U');
 
-        // Atoll 4 (124..151): Timed 3-Element Combo Vault #4 + Cabin
-        b.island(124, 151, 11, 13);
-        b.put(125, 10, 'T');
-        b.put(128, 10, '!');
-        b.put(131, 10, '$');
-        b.put(134, 10, '^');
+        // Atoll 4 (125..151): Separated 3-Element Gate Mechanisms -> Vault #4 + Cabin
+        //   (submerged '$' in ocean BEFORE gate col 123, buried '@' col 132, '^' atop gate col 138!)
+        b.island(125, 151, 11, 13);
+        b.put(123, 11, '$');
+        b.put(126, 10, 'T');
         b.ironVault(137, 11, '3', 'F');
+        b.separatedElementalMechanisms(137, 11, true);
         b.put(145, 10, 'A');
         b.put(147, 10, 'G');
 
@@ -323,13 +351,13 @@ public final class LevelLibrary {
         b.put(12, 8, 'M');
         b.put(10, 10, 'U');
 
-        // High Island 1 (16..37, row 7): Down-Draft Wind + Steam Boiler '@' & Sprout '^' -> Vault #1 ('1' at row 6!)
+        // High Island 1 (16..37, row 7): Down-Draft Wind + Separated 3-Element Mechanisms -> Vault #1 ('1' at row 6!)
         b.island(16, 37, 7, 8);
-        b.fillRect(28, 0, 35, 2, 'v');
-        b.put(18, 6, 'T');
-        b.put(21, 6, '@');
-        b.put(25, 6, '^');
+        b.fillRect(28, 0, 35, 1, 'v');
+        b.put(17, 6, 'T');
+        b.waterTokenBasin(19, 7, 'D');
         b.ironVault(29, 7, '1', 'A');
+        b.separatedElementalMechanisms(29, 7, false);
 
         b.put(41, 8, '>');
         b.put(46, 8, 'M');
@@ -368,12 +396,11 @@ public final class LevelLibrary {
         b.put(117, 7, '>');
         b.put(115, 10, 'U');
 
-        // High Island 4 (120..141, row 7): Timed 3-Element Combo -> Vault #4 ('3' at row 6!)
+        // High Island 4 (120..141, row 7): Separated 3-Element Mechanisms -> Vault #4 ('3' at row 6!)
         b.island(120, 141, 7, 8);
-        b.put(123, 6, '!');
-        b.put(126, 6, '$');
-        b.put(129, 6, '^');
+        b.waterTokenBasin(122, 7, 'D');
         b.ironVault(132, 7, '3', 'F');
+        b.separatedElementalMechanisms(132, 7, false);
 
         // Final moving platform & High Cabin Islet (145..151, row 7)
         b.put(143, 7, '>');
@@ -418,14 +445,13 @@ public final class LevelLibrary {
 
         b.fillRect(46, 9, 48, 9, '=');
 
-        // Island 3 (49..81, row 9): Down-Draft Wind + Steam Boiler '@' + Fire '!' + Cryo '$' -> Vault #2
+        // Island 3 (49..81, row 9): Down-Draft Wind + Separated 3-Element Mechanisms (Stone Sky-Basin!) -> Vault #2
         b.island(49, 81, 9, 10);
-        b.fillRect(67, 1, 76, 4, 'v');
+        b.fillRect(67, 1, 76, 3, 'v');
         b.put(51, 8, 'A');
-        b.put(55, 8, '@');
-        b.put(59, 8, '!');
-        b.put(63, 8, '$');
+        b.waterTokenBasin(56, 9, 'S');
         b.ironVault(69, 9, '2', 'A');
+        b.separatedElementalMechanisms(69, 9, false);
 
         b.fillRect(82, 9, 84, 9, '=');
 
@@ -481,24 +507,22 @@ public final class LevelLibrary {
         b.put(10, 10, '>');
         b.put(15, 9, 'M');
 
-        // Islet 1 (18..43, row 9): Down-Draft Wind + 3-Element Combo -> Vault #1
+        // Islet 1 (18..43, row 9): Down-Draft Wind + Separated 3-Element Mechanisms -> Vault #1
         b.island(18, 43, 9, 10);
-        b.fillRect(32, 1, 41, 4, 'v');
-        b.put(22, 8, '!');
-        b.put(25, 8, '$');
-        b.put(28, 8, '^');
+        b.fillRect(32, 1, 41, 3, 'v');
+        b.waterTokenBasin(22, 9, 'S');
         b.ironVault(34, 9, '1', 'A');
+        b.separatedElementalMechanisms(34, 9, false);
 
         b.put(47, 9, '<');
         b.put(52, 8, 'M');
 
-        // Islet 2 (56..81, row 8): Dual Steam Boilers '@' + Sprout '^' -> Vault #2
+        // Islet 2 (56..81, row 8): Separated 3-Element Mechanisms -> Vault #2
         b.island(56, 81, 8, 9);
-        b.put(58, 7, 'T');
-        b.put(61, 7, '@');
-        b.put(65, 7, '@');
-        b.put(68, 7, '^');
+        b.put(57, 7, 'T');
+        b.waterTokenBasin(61, 8, 'S');
         b.ironVault(72, 8, 'Y', 'F');
+        b.separatedElementalMechanisms(72, 8, false);
 
         b.put(85, 8, '>');
         b.put(90, 9, 'M');
@@ -553,13 +577,12 @@ public final class LevelLibrary {
         b.put(4, 18, 'A');
         b.put(10, 18, '>');
 
-        // Tier 1 (14..38, row 17): Twilight Steam Boiler + Elemental Lock -> Vault #1
+        // Tier 1 (14..38, row 17): Separated 3-Element Mechanisms -> Vault #1
         b.island(14, 38, 17, 18);
-        b.put(16, 16, 'T');
-        b.put(19, 16, '@');
-        b.put(23, 16, '!');
-        b.put(26, 16, '$');
+        b.put(15, 16, 'T');
+        b.waterTokenBasin(19, 17, 'S');
         b.ironVault(30, 17, '1', 'F');
+        b.separatedElementalMechanisms(30, 17, false);
 
         b.put(41, 16, '>');
         b.put(44, 14, '<');
@@ -576,14 +599,12 @@ public final class LevelLibrary {
         b.put(78, 12, 'M');
         b.put(82, 10, '<');
 
-        // Tier 3 (86..111, row 9): Aurora Down-Draft Wind + All 4 Elemental Switches -> Vault #3
+        // Tier 3 (86..111, row 9): Aurora Down-Draft Wind + Separated 3-Element Mechanisms -> Vault #3
         b.island(86, 111, 9, 10);
-        b.fillRect(99, 1, 108, 4, 'v');
-        b.put(89, 8, '!');
-        b.put(92, 8, '$');
-        b.put(95, 8, '^');
-        b.put(98, 8, '@');
+        b.fillRect(99, 1, 108, 3, 'v');
+        b.waterTokenBasin(90, 9, 'S');
         b.ironVault(101, 9, '3', 'F');
+        b.separatedElementalMechanisms(101, 9, false);
 
         b.put(114, 8, '>');
         b.put(116, 6, '<');

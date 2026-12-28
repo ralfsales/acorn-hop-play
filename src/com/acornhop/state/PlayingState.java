@@ -82,13 +82,13 @@ public final class PlayingState implements GameState {
 
     private static final TutorialHint[] DRIFTWOOD_PUZZLE_HINTS = {
         new TutorialHint(11,  "Iron Grate Puzzle!",            "Shoot DOWN through Grates to freeze & tilt!"),
-        new TutorialHint(44,  "Elemental Combo Lock!",         "Hit Fire [Fox F], Ice [Frog F], Vine [Frog D]!"),
+        new TutorialHint(39,  "Elemental Gate Mechanisms!",    "Freeze Water, bloom Grass atop Gate, then Steam!"),
         new TutorialHint(80,  "Ally Weight Plates!",           "Tame bot [D], park [W] on Plate 1, stand on 2!"),
         new TutorialHint(112, "Ice-Drop Chain Puzzle!",        "Freeze pools, break Brick, melt Ice [Fox F]!")
     };
 
     private static final TutorialHint[] ATOLL_PUZZLE_HINTS = {
-        new TutorialHint(17,  "New: Steam Boilers!",           "Heat Boiler w/ Fox [F], then splash Frog [F]!"),
+        new TutorialHint(13,  "Separated Gate Mechanisms!",    "Freeze Water, bloom Grass atop Gate, then Steam!"),
         new TutorialHint(87,  "Ice-Drop onto Weight Plate!",   "Melt Ice through Grate to hold Plate 1 down!")
     };
 
@@ -1094,7 +1094,92 @@ public final class PlayingState implements GameState {
                 ctx.sound().playShatter();
                 ctx.sound().playPuzzleSolved();
                 camera.triggerShake(3.2, 0.22);
-                showBanner("All Switches Active — Vault Open!", "Douse the uncovered Light Pole with Frog [F]!", 2.4);
+                showBanner("All Mechanisms Active — Vault Open!", "Douse the uncovered Light Pole with Frog [F]!", 2.4);
+            }
+        }
+    }
+
+    /** Counts [active, total] switches sharing a vault group ID. */
+    private int[] countGroupSwitches(int groupId) {
+        int active = 0;
+        int total = 0;
+        for (PuzzleSwitch sw : puzzleSwitches) {
+            if (sw.getVaultGroupId() == groupId) {
+                total++;
+                if (sw.isActivated()) {
+                    active++;
+                }
+            }
+        }
+        return new int[]{active, total};
+    }
+
+    /**
+     * Raises any buried Vapor/Steam Machine linked to {@code groupId} out of the ground
+     * surrounded by freshly sprouted bushes!
+     */
+    private boolean emergeLinkedSteamBoilers(int groupId) {
+        boolean anyEmerged = false;
+        for (PuzzleSwitch sw : puzzleSwitches) {
+            if (sw.getVaultGroupId() == groupId
+                    && sw.getKind() == PuzzleSwitch.Kind.STEAM_BOILER
+                    && sw.emergeFromGround()) {
+                anyEmerged = true;
+                camera.triggerShake(2.2, 0.18);
+                ctx.sound().playSlam();
+                Particle.spawnDust(particles, rng, sw.getCenterX(), sw.getY() + sw.getHeight(), 12);
+                Particle.spawnLeaves(particles, rng, sw.getCenterX(), sw.getCenterY(), 12);
+
+                List<int[]> sprouted = tileMap.spawnBushesAround(sw.getTileCol(), sw.getTileRow());
+                for (int[] cell : sprouted) {
+                    double bx = cell[0] * TileMap.TILE_SIZE + 8.0;
+                    double by = cell[1] * TileMap.TILE_SIZE + 8.0;
+                    Particle.spawnLeaves(particles, rng, bx, by, 6);
+                    Particle.spawnSparkles(particles, rng, bx, by, Palette.LEAF_EMERALD, 6);
+                    java.awt.geom.Rectangle2D.Double tileRect = new java.awt.geom.Rectangle2D.Double(
+                        cell[0] * TileMap.TILE_SIZE,
+                        cell[1] * TileMap.TILE_SIZE,
+                        TileMap.TILE_SIZE,
+                        TileMap.TILE_SIZE
+                    );
+                    if (player.getBounds().intersects(tileRect)) {
+                        player.liftOntoTopOfTile(cell[1] * TileMap.TILE_SIZE);
+                    }
+                }
+            }
+        }
+        return anyEmerged;
+    }
+
+    /**
+     * Freezes & floats any submerged Water Token ('$') located at or adjacent to a freshly
+     * frozen water tile (forgiving targeting when shooting Frog Water toward a water pool!).
+     */
+    private void triggerSubmergedWaterTokensNear(int frozenCol, int frozenRow) {
+        for (PuzzleSwitch sw : puzzleSwitches) {
+            if (sw.getKind() != PuzzleSwitch.Kind.CRYO_CRYSTAL
+                    || !sw.isSubmergedInWater()
+                    || sw.isActivated()
+                    || sw.isLockedSolved()) {
+                continue;
+            }
+            if (Math.abs(sw.getTileCol() - frozenCol) <= 1 && Math.abs(sw.getTileRow() - frozenRow) <= 1) {
+                tileMap.freezeWaterAt(sw.getTileCol(), sw.getTileRow());
+                if (sw.floatUpOnIce()) {
+                    double wx = sw.getTileCol() * TileMap.TILE_SIZE + 8.0;
+                    double wy = (sw.getTileRow() - 1) * TileMap.TILE_SIZE + 8.0;
+                    Particle.spawnSparkles(particles, rng, wx, wy, Palette.ICE_FROST, 16);
+                    Particle.spawnSparkles(particles, rng, wx, wy, Palette.WATER_MINT, 12);
+                    int[] counts = countGroupSwitches(sw.getVaultGroupId());
+                    if (counts[0] < counts[1]) {
+                        showBanner(
+                            "Water Token Floated Up! (" + counts[0] + "/" + counts[1] + ")",
+                            "Icy wind spun it — finish the other mechanisms!",
+                            2.2
+                        );
+                    }
+                    evaluateSwitchVaults();
+                }
             }
         }
     }
@@ -1687,14 +1772,16 @@ public final class PlayingState implements GameState {
                 }
             }
 
-            // Elemental switches (Fire Brazier '!', Cryo Crystal '$', Sprout Pedestal '^')
+            // Elemental mechanisms (Grass Token Flower '^' atop Gate, Vapor Machine '@', Water Token '$')
             if (proj.isActive() && proj.getElement() != null && !puzzleSwitches.isEmpty()) {
                 for (PuzzleSwitch sw : puzzleSwitches) {
-                    if (sw.getKind() == PuzzleSwitch.Kind.PRESSURE_PLATE || !proj.intersects(sw)) {
+                    if (sw.getKind() == PuzzleSwitch.Kind.PRESSURE_PLATE
+                            || sw.isSubmergedUnderground()
+                            || !proj.intersects(sw)) {
                         continue;
                     }
                     proj.consumeHit();
-                    if (sw.isLockedSolved()) {
+                    if (sw.isLockedSolved() || (sw.isActivated() && sw.getKind() != PuzzleSwitch.Kind.STEAM_BOILER)) {
                         break;
                     }
                     boolean newly = sw.tryActivateByElement(proj.getElement());
@@ -1702,38 +1789,63 @@ public final class PlayingState implements GameState {
                         ctx.sound().playFireball();
                         Particle.spawnSparkles(particles, rng, sw.getCenterX(), sw.getCenterY(), Palette.FIRE_ORANGE, 14);
                         if (newly) {
-                            showBanner("Steam Boiler Heated!", "Switch to Frog [A] & splash Water [F] for Steam!", 2.2);
+                            showBanner("Vapor Machine Heated!", "Switch to Frog [A] & splash Water [F] for Steam!", 2.2);
                         }
                     } else if (sw.isActivated() && proj.getElement() == sw.getKind().requiredElement()) {
-                        if (sw.getKind() == PuzzleSwitch.Kind.STEAM_BOILER) {
-                            ctx.sound().playSteam();
-                            Particle.spawnSparkles(particles, rng, sw.getCenterX(), sw.getCenterY(), Palette.STEAM, 16);
-                        } else {
-                            switch (proj.getElement()) {
-                                case FIRE -> ctx.sound().playFireball();
-                                case WATER -> ctx.sound().playFreeze();
-                                case GRASS -> ctx.sound().playVineWrap();
-                            }
-                        }
-                        Particle.spawnSparkles(particles, rng, sw.getCenterX(), sw.getCenterY(), proj.getElement().particleColor(), 14);
-                        if (newly) {
-                            int group = sw.getVaultGroupId();
-                            int activeInGroup = 0;
-                            int totalInGroup = 0;
-                            for (PuzzleSwitch other : puzzleSwitches) {
-                                if (other.getVaultGroupId() == group) {
-                                    totalInGroup++;
-                                    if (other.isActivated()) activeInGroup++;
+                        if (sw.getKind() == PuzzleSwitch.Kind.SPROUT_PEDESTAL) {
+                            ctx.sound().playVineWrap();
+                            Particle.spawnSparkles(particles, rng, sw.getCenterX(), sw.getCenterY(), Palette.LEAF_EMERALD, 16);
+                            Particle.spawnLeaves(particles, rng, sw.getCenterX(), sw.getCenterY(), 10);
+                            if (newly) {
+                                boolean emergedBoiler = emergeLinkedSteamBoilers(sw.getVaultGroupId());
+                                int[] counts = countGroupSwitches(sw.getVaultGroupId());
+                                if (counts[0] < counts[1]) {
+                                    String sub = emergedBoiler
+                                        ? "Vapor Machine rose! Burn bushes, Fire then Water!"
+                                        : "Complete the other mechanisms to open the gate!";
+                                    showBanner("Token Flower Bloomed! (" + counts[0] + "/" + counts[1] + ")", sub, 2.6);
                                 }
+                                evaluateSwitchVaults();
                             }
-                            if (activeInGroup < totalInGroup) {
-                                showBanner(
-                                    sw.getKind().displayName() + " Activated! (" + activeInGroup + "/" + totalInGroup + ")",
-                                    "Activate the remaining switches before the timer fades!",
-                                    1.8
-                                );
+                        } else if (sw.getKind() == PuzzleSwitch.Kind.STEAM_BOILER) {
+                            ctx.sound().playSteam();
+                            Particle.spawnSparkles(particles, rng, sw.getCenterX(), sw.getCenterY(), Palette.STEAM, 18);
+                            Particle.spawnSparkles(particles, rng, sw.getCenterX(), sw.getCenterY(), Palette.TEXT_GOLD, 10);
+                            if (newly) {
+                                int[] counts = countGroupSwitches(sw.getVaultGroupId());
+                                if (counts[0] < counts[1]) {
+                                    showBanner(
+                                        "Vapor Mechanism Active! (" + counts[0] + "/" + counts[1] + ")",
+                                        "Complete the other mechanisms to open the gate!",
+                                        2.2
+                                    );
+                                }
+                                evaluateSwitchVaults();
                             }
-                            evaluateSwitchVaults();
+                        } else if (sw.getKind() == PuzzleSwitch.Kind.CRYO_CRYSTAL) {
+                            if (sw.isSubmergedInWater()) {
+                                tileMap.freezeWaterAt(sw.getTileCol(), sw.getTileRow());
+                            }
+                            ctx.sound().playFreeze();
+                            Particle.spawnSparkles(particles, rng, sw.getCenterX(), sw.getCenterY(), Palette.ICE_FROST, 16);
+                            Particle.spawnSparkles(particles, rng, sw.getCenterX(), sw.getCenterY(), Palette.WATER_MINT, 12);
+                            if (newly) {
+                                int[] counts = countGroupSwitches(sw.getVaultGroupId());
+                                if (counts[0] < counts[1]) {
+                                    showBanner(
+                                        "Water Token Floated Up! (" + counts[0] + "/" + counts[1] + ")",
+                                        "Icy wind spun it — finish the other mechanisms!",
+                                        2.2
+                                    );
+                                }
+                                evaluateSwitchVaults();
+                            }
+                        } else {
+                            ctx.sound().playFireball();
+                            Particle.spawnSparkles(particles, rng, sw.getCenterX(), sw.getCenterY(), proj.getElement().particleColor(), 14);
+                            if (newly) {
+                                evaluateSwitchVaults();
+                            }
                         }
                     } else {
                         ctx.sound().playResist();
@@ -1910,6 +2022,9 @@ public final class PlayingState implements GameState {
                 ctx.sound().playFreeze();
                 Particle.spawnSparkles(particles, rng, x, y, Palette.ICE_FROST, 14);
                 Particle.spawnSparkles(particles, rng, x, y, Palette.WATER_SPLASH, 6);
+                int frozenCol = (int) Math.floor(x / TileMap.TILE_SIZE);
+                int frozenRow = (int) Math.floor(y / TileMap.TILE_SIZE);
+                triggerSubmergedWaterTokensNear(frozenCol, frozenRow);
             }
             case ICE_MELTED -> {
                 ctx.sound().playWaterSplash();
@@ -1984,7 +2099,7 @@ public final class PlayingState implements GameState {
             sp.render(g, camX, camY);
         }
         for (PuzzleGate gate : puzzleGates) {
-            gate.render(g, camX, camY);
+            gate.render(g, camX, camY, puzzleSwitches);
         }
         for (PuzzleSwitch sw : puzzleSwitches) {
             sw.render(g, camX, camY);

@@ -112,6 +112,41 @@ public final class TileMap {
             }
             sw.setVaultGroupId(bestGroup);
         }
+
+        // Configure separated elemental mechanism behaviors automatically from level geometry:
+        // 1. Any CRYO_CRYSTAL ('$') placed inside a water body becomes a Submerged Water Token
+        //    (restoring WATER tile behind it until Frog Water freezes an Ice Block under it!).
+        for (PuzzleSwitch sw : initialSwitches) {
+            if (sw.getKind() == PuzzleSwitch.Kind.CRYO_CRYSTAL) {
+                int c = sw.getTileCol();
+                int r = sw.getTileRow();
+                boolean inWaterBody = getTile(c - 1, r).isWater()
+                    || getTile(c + 1, r).isWater()
+                    || getTile(c, r + 1).isWater();
+                if (inWaterBody) {
+                    grid[r][c] = TileType.WATER;
+                    sw.setSubmergedInWater(true);
+                }
+            }
+        }
+
+        // 2. Any STEAM_BOILER ('@') sharing a vault group with a SPROUT_PEDESTAL ('^') starts
+        //    submerged underground and rises wrapped in bushes once the Grass Token Flower blooms!
+        for (PuzzleSwitch sw : initialSwitches) {
+            if (sw.getKind() == PuzzleSwitch.Kind.STEAM_BOILER) {
+                boolean hasGrassTrigger = false;
+                for (PuzzleSwitch other : initialSwitches) {
+                    if (other.getVaultGroupId() == sw.getVaultGroupId()
+                            && other.getKind() == PuzzleSwitch.Kind.SPROUT_PEDESTAL) {
+                        hasGrassTrigger = true;
+                        break;
+                    }
+                }
+                if (hasGrassTrigger) {
+                    sw.setSubmergedUnderground(true);
+                }
+            }
+        }
     }
 
     private void buildPuzzleGates() {
@@ -488,6 +523,34 @@ public final class TileMap {
         if (col >= 0 && col < cols && row >= 0 && row < rows) {
             grid[row][col] = TileType.ICE;
         }
+    }
+
+    /** Freezes a water cell into solid ICE (used when a submerged Water Token floats up onto Ice!). */
+    public boolean freezeWaterAt(int col, int row) {
+        if (col >= 0 && col < cols && row >= 0 && row < rows && grid[row][col] == TileType.WATER) {
+            grid[row][col] = TileType.ICE;
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * Sprouts surrounding Bushes around an emerging Vapor/Steam Machine at (col, row) without
+     * overwriting solid terrain, gates, or water. Returns the list of newly sprouted bush cells.
+     */
+    public List<int[]> spawnBushesAround(int col, int row) {
+        List<int[]> sprouted = new ArrayList<>();
+        int[][] offsets = {{-1, 0}, {1, 0}, {0, -1}};
+        for (int[] off : offsets) {
+            int bc = col + off[0];
+            int br = row + off[1];
+            if (bc >= 0 && bc < cols && br >= 1 && br < rows
+                    && grid[br][bc] == TileType.AIR && !isSolidAt(bc, br)) {
+                grid[br][bc] = TileType.BUSH;
+                sprouted.add(new int[]{bc, br});
+            }
+        }
+        return sprouted;
     }
 
     public boolean isSolidAt(int col, int row) {
