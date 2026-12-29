@@ -134,6 +134,8 @@ public final class LevelLibrary {
             } else {
                 put(vaultLeftCol - 3, floorRow - 2, '=');
             }
+            // Matching return step on the right side so players exploring ahead can always hop back over!
+            putIfAir(vaultLeftCol + 7, floorRow - 2, '=');
         }
 
         /** Builds a sealed 3-col Iron Tower holding an Ice-Drop Boulder ('O') on Ice ('I') behind a Grate ('+'). */
@@ -437,6 +439,9 @@ public final class LevelLibrary {
         };
         GridBuilder b = new GridBuilder(144, 20);
         b.loadBaseRows(baseRows, 6);
+
+        // Return step on the right side of Vault #2 so heroes searching ahead can hop back over cleanly!
+        b.ledge(63, 64, 15);
 
         // Mountain Path #1 — Rapids Bluff (cols 17..53, climbing from the Grate Skywalk before Wind Zone!)
         b.ledge(17, 20, 11);

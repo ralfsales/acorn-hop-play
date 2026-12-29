@@ -607,9 +607,9 @@ public final class PlayingState implements GameState {
                 boolean emerged = emergeLinkedSteamBoilers(sw.getVaultGroupId());
                 if (emerged) {
                     showBanner(
-                        "Vapor Machine Hidden in Bushes!",
-                        "Burn bushes [Fox F], fill [Frog F], boil [Fox F]!",
-                        2.6
+                        "Vapor Machine Sprouted Nearby!",
+                        "Search back or ahead in bushes — burn, Water [F], Fire [F]!",
+                        3.0
                     );
                 }
             }
@@ -1146,15 +1146,20 @@ public final class PlayingState implements GameState {
     }
 
     /**
-     * Raises any buried Vapor/Steam Machine linked to {@code groupId} out of the ground
-     * surrounded by freshly sprouted bushes!
+     * Relocates any buried Vapor/Steam Machine linked to {@code groupId} to a random walkable spot
+     * a little BEFORE or AHEAD of the chamber, then raises it out of the ground hidden in bushes!
      */
     private boolean emergeLinkedSteamBoilers(int groupId) {
         boolean anyEmerged = false;
         for (PuzzleSwitch sw : puzzleSwitches) {
             if (sw.getVaultGroupId() == groupId
                     && sw.getKind() == PuzzleSwitch.Kind.STEAM_BOILER
-                    && sw.emergeFromGround()) {
+                    && sw.isSubmergedUnderground()) {
+                int[] spot = pickRandomVaporSpawnLocation(groupId, sw);
+                sw.relocateTo(spot[0], spot[1]);
+                if (!sw.emergeFromGround()) {
+                    continue;
+                }
                 anyEmerged = true;
                 camera.triggerShake(2.2, 0.18);
                 ctx.sound().playSlam();
@@ -1180,6 +1185,166 @@ public final class PlayingState implements GameState {
             }
         }
         return anyEmerged;
+    }
+
+    /**
+     * Picks a random reachable ground tile either BEFORE (4..15 cols left) or AHEAD (2..15 cols right)
+     * of the chamber's Iron-Bar doors, balanced 50/50 between backtracking and exploring ahead!
+     */
+    private int[] pickRandomVaporSpawnLocation(int groupId, PuzzleSwitch boiler) {
+        int vaultMinCol = boiler.getTileCol() + 1;
+        int vaultMaxCol = vaultMinCol + 5;
+        boolean foundGate = false;
+        for (PuzzleGate gate : puzzleGates) {
+            if (gate.getVaultGroupId() == groupId) {
+                if (!foundGate) {
+                    vaultMinCol = gate.getGateCol();
+                    vaultMaxCol = gate.getGateCol();
+                    foundGate = true;
+                } else {
+                    vaultMinCol = Math.min(vaultMinCol, gate.getGateCol());
+                    vaultMaxCol = Math.max(vaultMaxCol, gate.getGateCol());
+                }
+            }
+        }
+
+        int baseRow = boiler.getTileRow();
+        int minRow = Math.max(2, baseRow - 4);
+        int maxRow = Math.min(tileMap.getRows() - 2, baseRow + 2);
+
+        List<int[]> beforeCandidates = new ArrayList<>();
+        List<int[]> aheadCandidates = new ArrayList<>();
+        collectVaporCandidates(beforeCandidates, vaultMinCol - 15, vaultMinCol - 4, minRow, maxRow, boiler);
+        collectVaporCandidates(aheadCandidates, vaultMaxCol + 2, vaultMaxCol + 15, minRow, maxRow, boiler);
+
+        if (!beforeCandidates.isEmpty() && !aheadCandidates.isEmpty()) {
+            List<int[]> pool = rng.nextBoolean() ? beforeCandidates : aheadCandidates;
+            return pool.get(rng.nextInt(pool.size()));
+        }
+        if (!beforeCandidates.isEmpty()) {
+            return beforeCandidates.get(rng.nextInt(beforeCandidates.size()));
+        }
+        if (!aheadCandidates.isEmpty()) {
+            return aheadCandidates.get(rng.nextInt(aheadCandidates.size()));
+        }
+        return new int[]{boiler.getTileCol(), boiler.getTileRow()};
+    }
+
+    private void collectVaporCandidates(List<int[]> out, int minCol, int maxCol, int minRow, int maxRow, PuzzleSwitch self) {
+        int cStart = Math.max(1, minCol);
+        int cEnd = Math.min(tileMap.getCols() - 2, maxCol);
+        for (int c = cStart; c <= cEnd; c++) {
+            for (int r = minRow; r <= maxRow; r++) {
+                if (isValidVaporSpawnCell(c, r, self)) {
+                    out.add(new int[]{c, r});
+                }
+            }
+        }
+    }
+
+    private boolean isValidVaporSpawnCell(int col, int row, PuzzleSwitch self) {
+        if (tileMap.getTile(col, row) != com.acornhop.world.TileType.AIR || tileMap.isSolidAt(col, row)) {
+            return false;
+        }
+        if (tileMap.getTile(col, row - 1) != com.acornhop.world.TileType.AIR || tileMap.isSolidAt(col, row - 1)) {
+            return false;
+        }
+        com.acornhop.world.TileType under = tileMap.getTile(col, row + 1);
+        if (under != com.acornhop.world.TileType.GRASS
+                && under != com.acornhop.world.TileType.DIRT
+                && under != com.acornhop.world.TileType.STONE
+                && under != com.acornhop.world.TileType.OBSIDIAN) {
+            return false;
+        }
+        // Avoid sealed shafts (iron walls/grates on both left and right)
+        com.acornhop.world.TileType leftTile = tileMap.getTile(col - 1, row);
+        com.acornhop.world.TileType rightTile = tileMap.getTile(col + 1, row);
+        if ((leftTile == com.acornhop.world.TileType.IRON || leftTile == com.acornhop.world.TileType.IRON_GRATE)
+                && (rightTile == com.acornhop.world.TileType.IRON || rightTile == com.acornhop.world.TileType.IRON_GRATE)) {
+            return false;
+        }
+        // Never spawn inside or directly on the roof/doors of ANY Iron-Bar Vault
+        if (isInsideAnyVault(col, row)) {
+            return false;
+        }
+        // Keep clear of Goal Cabin (with 1-tile margin)
+        java.awt.geom.Rectangle2D.Double goal = tileMap.getGoalBounds();
+        java.awt.geom.Rectangle2D.Double cellArea = new java.awt.geom.Rectangle2D.Double(
+            (col - 1) * TileMap.TILE_SIZE,
+            (row - 1) * TileMap.TILE_SIZE,
+            TileMap.TILE_SIZE * 3,
+            TileMap.TILE_SIZE * 3
+        );
+        if (cellArea.intersects(goal)) {
+            return false;
+        }
+        // Keep clear of spawn point
+        int spawnCol = (int) Math.floor(respawnPoint.x / TileMap.TILE_SIZE);
+        int spawnRow = (int) Math.floor(respawnPoint.y / TileMap.TILE_SIZE);
+        if (Math.abs(col - spawnCol) <= 1 && Math.abs(row - spawnRow) <= 1) {
+            return false;
+        }
+        // Keep clear of Light Poles, other PuzzleSwitches, Seesaws, and Rolling Boulders
+        for (LightPole pole : lightPoles) {
+            int pc = (int) Math.floor(pole.getCenterX() / TileMap.TILE_SIZE);
+            int pr = (int) Math.floor(pole.getCenterY() / TileMap.TILE_SIZE);
+            if (Math.abs(col - pc) <= 1 && Math.abs(row - pr) <= 1) {
+                return false;
+            }
+        }
+        for (PuzzleSwitch other : puzzleSwitches) {
+            if (other == self) {
+                continue;
+            }
+            if (Math.abs(col - other.getTileCol()) <= 1 && Math.abs(row - other.getTileRow()) <= 1) {
+                return false;
+            }
+        }
+        for (SeesawPlatform sp : seesaws) {
+            int sc = (int) Math.floor(sp.getPivotX() / TileMap.TILE_SIZE);
+            int sr = sp.getSupportRow();
+            if (Math.abs(col - sc) <= 2 && Math.abs(row - sr) <= 2) {
+                return false;
+            }
+        }
+        for (RollingBoulder boulder : boulders) {
+            int bc = (int) Math.floor(boulder.getCenterX() / TileMap.TILE_SIZE);
+            int br = (int) Math.floor(boulder.getCenterY() / TileMap.TILE_SIZE);
+            if (Math.abs(col - bc) <= 1 && Math.abs(row - br) <= 1) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private boolean isInsideAnyVault(int col, int row) {
+        if (puzzleGates.isEmpty()) {
+            return false;
+        }
+        java.util.Set<Integer> groups = new java.util.HashSet<>();
+        for (PuzzleGate g : puzzleGates) {
+            groups.add(g.getVaultGroupId());
+        }
+        for (int gid : groups) {
+            int minC = Integer.MAX_VALUE;
+            int maxC = Integer.MIN_VALUE;
+            int minR = Integer.MAX_VALUE;
+            int maxR = Integer.MIN_VALUE;
+            for (PuzzleGate g : puzzleGates) {
+                if (g.getVaultGroupId() == gid) {
+                    minC = Math.min(minC, g.getGateCol());
+                    maxC = Math.max(maxC, g.getGateCol());
+                    int topR = (int) Math.floor(g.getY() / TileMap.TILE_SIZE);
+                    int botR = (int) Math.floor((g.getY() + g.getHeight() - 1) / TileMap.TILE_SIZE);
+                    minR = Math.min(minR, topR - 2);
+                    maxR = Math.max(maxR, botR + 1);
+                }
+            }
+            if (col >= minC && col <= maxC && row >= minR && row <= maxR) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

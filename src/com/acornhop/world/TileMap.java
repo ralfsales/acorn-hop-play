@@ -542,22 +542,36 @@ public final class TileMap {
     }
 
     /**
-     * Sprouts Bush tiles directly covering & fronting an emerging Vapor Machine at (col, row)
-     * (right in front of the Iron Gate!), hiding it behind bushes until the player burns them away!
+     * Sprouts Bush tiles directly covering & flanking an emerging Vapor Machine at (col, row),
+     * hiding it behind bushes until the player burns them away! Flanking bushes only sprout
+     * onto supported ground tiles clear of the Goal Cabin and closed Iron Gates.
      */
     public List<int[]> spawnBushesAround(int col, int row) {
         List<int[]> sprouted = new ArrayList<>();
-        // Cover the Vapor Machine's own tile (col, row) and the tile right in front (col - 1, row)
-        // so it emerges hidden behind lush ground bushes without leaving a floating bush over the chimney!
-        int[][] offsets = {{0, 0}, {-1, 0}};
-        for (int[] off : offsets) {
-            int bc = col + off[0];
-            int br = row + off[1];
-            if (bc >= 0 && bc < cols && br >= 1 && br < rows
-                    && grid[br][bc] == TileType.AIR && !isSolidAt(bc, br)) {
-                grid[br][bc] = TileType.BUSH;
-                sprouted.add(new int[]{bc, br});
+        if (col >= 0 && col < cols && row >= 1 && row < rows
+                && grid[row][col] == TileType.AIR && !isSolidAt(col, row)) {
+            grid[row][col] = TileType.BUSH;
+            sprouted.add(new int[]{col, row});
+        }
+        int[] flankCols = {col - 1, col + 1};
+        for (int fc : flankCols) {
+            if (fc < 0 || fc >= cols || row < 1 || row + 1 >= rows) {
+                continue;
             }
+            if (grid[row][fc] != TileType.AIR || isSolidAt(fc, row)) {
+                continue;
+            }
+            TileType under = grid[row + 1][fc];
+            if (under != TileType.GRASS && under != TileType.DIRT && under != TileType.STONE && under != TileType.OBSIDIAN) {
+                continue;
+            }
+            Rectangle2D.Double cellRect = new Rectangle2D.Double(fc * TILE_SIZE, row * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+            if (cellRect.intersects(goalBounds)) {
+                continue;
+            }
+            grid[row][fc] = TileType.BUSH;
+            sprouted.add(new int[]{fc, row});
+            break; // One cozy flanking bush beside the covering bush!
         }
         return sprouted;
     }

@@ -18,10 +18,11 @@ import java.util.List;
  *  1. {@link Kind#SPROUT_PEDESTAL} ('^') — Perched on the TOP CORNER of the Iron Gate.
  *     Hit with Frog Grass [D] to blossom a radiant Sunflower whose leaves & creeping vines grow
  *     all the way down the front of the gate blocks to the ground, spawning the Vapor Machine
- *     right in front of the gate hidden behind bushes!
- *  2. {@link Kind#STEAM_BOILER} ('@') — Ground-level Vapor Machine at the very first tile in front
- *     of the Iron Gate. Emerges hidden behind Bush tiles once the Sunflower vine reaches the floor.
- *     Burn away the covering bushes with Fox Fire [F], then fill the tank with Frog Water [F],
+ *     at a random nearby spot (a little before or ahead of the chamber) hidden behind bushes!
+ *  2. {@link Kind#STEAM_BOILER} ('@') — Ground-level Vapor Machine linked to the Sunflower.
+ *     Remains buried until the Sunflower vine reaches the floor, then relocates to a random
+ *     walkable location before or ahead of the chamber and emerges hidden behind Bush tiles.
+ *     Find it, burn away the covering bushes with Fox Fire [F], fill the tank with Frog Water [F],
  *     then boil it with Fox Fire [F] to generate vapor & lock it active!
  *  3. {@link Kind#CRYO_CRYSTAL} ('$') — Submerged inside a nearby body of water ('~').
  *     Shoot Frog Water [F] toward it to freeze an Ice Block beneath it, floating the token up to
@@ -55,8 +56,8 @@ public final class PuzzleSwitch extends Entity {
     private static final double PLATE_GRACE_SECONDS = 0.35;
 
     private final Kind kind;
-    private final int tileCol;
-    private final int tileRow;
+    private int tileCol;
+    private int tileRow;
     private int vaultGroupId;
 
     private boolean activated;
@@ -109,6 +110,16 @@ public final class PuzzleSwitch extends Entity {
     public int getVaultGroupId() { return vaultGroupId; }
     public void setVaultGroupId(int id) { this.vaultGroupId = id; }
     public void setVineDropTiles(int tiles) { this.vineDropTiles = Math.max(1, tiles); }
+
+    /** Relocates this mechanism cleanly to a new tile coordinate (used for randomized Vapor Machine spawns). */
+    public void relocateTo(int col, int row) {
+        this.tileCol = col;
+        this.tileRow = row;
+        this.x = col * TileMap.TILE_SIZE + 1;
+        this.y = (kind == Kind.PRESSURE_PLATE)
+            ? (row * TileMap.TILE_SIZE + 10)
+            : (row * TileMap.TILE_SIZE + 2);
+    }
 
     public boolean isActivated() { return activated || lockedSolved; }
     public boolean isWaterFilled() { return waterFilled && !activated && !lockedSolved; }
@@ -508,16 +519,17 @@ public final class PuzzleSwitch extends Entity {
                     g.fillRect(lx + (leafLeft ? 1 : 0), vy, 2, 1);
                 }
             }
-            // Little curling root tendrils spreading toward the front Vapor Machine tile at the ground!
+            // Little curling root tendrils spreading underground in both directions from the gate base!
             if (vineDropProgress >= 0.92) {
                 int rootY = vineBaseY + maxVinePx - 2;
                 g.setColor(Palette.OUTLINE);
-                g.fillRect(vineX - 10, rootY - 1, 12, 4);
+                g.fillRect(vineX - 10, rootY - 1, 22, 4);
                 g.setColor(new Color(0x248A4B));
-                g.fillRect(vineX - 9, rootY, 10, 2);
+                g.fillRect(vineX - 9, rootY, 20, 2);
                 g.setColor(new Color(0x8CF279));
                 g.fillRect(vineX - 8, rootY, 4, 1);
-                g.fillRect(vineX - 3, rootY, 3, 1);
+                g.fillRect(vineX - 2, rootY, 4, 1);
+                g.fillRect(vineX + 5, rootY, 4, 1);
             }
         }
 
@@ -600,14 +612,7 @@ public final class PuzzleSwitch extends Entity {
      */
     private void renderSteamMachine(Graphics2D g, int sx, int sy, boolean on) {
         if (submergedUnderground) {
-            // Subtle soil-and-iron hatch seam right in front of the gate
-            g.setColor(Palette.OUTLINE);
-            g.fillRect(sx, sy + 11, 14, 3);
-            g.setColor(new Color(0x5B6E78));
-            g.fillRect(sx + 1, sy + 12, 12, 2);
-            g.setColor(new Color(0x46C956));
-            g.fillRect(sx + 3, sy + 11, 2, 1);
-            g.fillRect(sx + 9, sy + 11, 2, 1);
+            // Hidden completely until the Sunflower blooms & chooses a random spawn spot nearby!
             return;
         }
 
