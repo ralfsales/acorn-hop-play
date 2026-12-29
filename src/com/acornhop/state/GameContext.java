@@ -22,6 +22,8 @@ public final class GameContext {
     public static final int MAX_LIVES = 9;
     public static final int STARTING_MAX_HEARTS = 5;
     public static final int MAX_HEARTS_CAP = 10;
+    public static final int STARTING_ALLY_SLOTS = 1;
+    public static final int MAX_ALLY_SLOTS_CAP = 2;
 
     private final SpriteBank sprites;
     private final SoundSynth sound;
@@ -30,6 +32,7 @@ public final class GameContext {
     private int selectedLevelIndex;
     private int lives = STARTING_LIVES;
     private int maxHearts = STARTING_MAX_HEARTS;
+    private int maxAllySlots = STARTING_ALLY_SLOTS;
     private int fireflyJars;
     private int lifetimeFireflyJars;
     private final Set<Integer> clearedLevels = new HashSet<>();
@@ -66,6 +69,16 @@ public final class GameContext {
         return true;
     }
 
+    public int maxAllySlots() { return maxAllySlots; }
+    public boolean canUpgradeAllySlots() { return maxAllySlots < MAX_ALLY_SLOTS_CAP; }
+    public boolean upgradeAllySlots() {
+        if (!canUpgradeAllySlots()) {
+            return false;
+        }
+        maxAllySlots = Math.min(MAX_ALLY_SLOTS_CAP, maxAllySlots + 1);
+        return true;
+    }
+
     public int fireflyJars() { return fireflyJars; }
     public int lifetimeFireflyJars() { return lifetimeFireflyJars; }
     public void addFireflyJar() {
@@ -81,6 +94,12 @@ public final class GameContext {
     }
     public boolean canAffordHeartUpgrade() {
         return fireflyJars >= UpgradeCatalog.HEART_UPGRADE_COST && canUpgradeMaxHearts();
+    }
+    public boolean canAffordAllySlotUpgrade() {
+        return fireflyJars >= UpgradeCatalog.ALLY_SLOT_UPGRADE_COST && canUpgradeAllySlots();
+    }
+    public boolean canAffordAnyUpgrade() {
+        return canAffordHeartUpgrade() || canAffordAllySlotUpgrade();
     }
 
     public void markLevelCleared(int index) { clearedLevels.add(index); }

@@ -1,7 +1,6 @@
 package com.acornhop.state;
 
 import com.acornhop.core.InputState;
-import com.acornhop.core.TamingStats;
 import com.acornhop.gfx.BackgroundRenderer;
 import com.acornhop.gfx.Palette;
 import com.acornhop.gfx.PixelSprite;
@@ -103,12 +102,11 @@ public final class VictoryState implements GameState {
         g.setFont(TITLE_FONT);
         drawCentered(g, "WORLD 1 CLEARED!", w / 2, by + 20, Palette.TEXT_GOLD);
 
-        TamingStats taming = TamingStats.forCrystals(crystals);
         g.setFont(BODY_FONT);
         drawCentered(g, "Clockwork Queen Defeated!", w / 2, by + 35, Palette.TAME_PINK);
         drawCentered(g, "Golden Acorns : " + acorns, w / 2, by + 48, Palette.TEXT_CREAM);
         drawCentered(g, "Firefly Jars  : " + fireflies + " / " + maxFireflies, w / 2, by + 60, Palette.FIREFLY_CORE);
-        drawCentered(g, "Ally Slots    : " + taming.maxSlots() + " / 3  |  Tamed: " + tamedFriends, w / 2, by + 73, Palette.TEXT_VIOLET);
+        drawCentered(g, "Ally Slots    : " + ctx.maxAllySlots() + " / " + GameContext.MAX_ALLY_SLOTS_CAP + "  |  Tamed: " + tamedFriends, w / 2, by + 73, Palette.TEXT_VIOLET);
 
         String rating = (fireflies >= maxFireflies)
             ? "Forest Legend! Every firefly found!"

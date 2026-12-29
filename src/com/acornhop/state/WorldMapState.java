@@ -1203,7 +1203,7 @@ public final class WorldMapState implements GameState {
         drawShadow(g, "x" + ctx.lives(), 166, 11, ctx.lives() <= 1 ? Palette.TEXT_CORAL : new Color(0xE4F1F8));
 
         g.drawImage(ctx.sprites().miniFirefly.image(), 196, 5, null);
-        boolean upReady = ctx.canAffordHeartUpgrade();
+        boolean upReady = ctx.canAffordAnyUpgrade();
         String jarLabel = upReady ? (ctx.fireflyJars() + " [U] Upgrade!") : (ctx.fireflyJars() + " Jars");
         Color jarColor = upReady
             ? ((((int) (time * 6.0) % 2) == 0) ? Palette.TEXT_GOLD : Color.WHITE)

@@ -14,7 +14,7 @@ import java.util.List;
 /**
  * Reusable cozy Firefly Jar Upgrade Menu overlay accessible via [U] from both
  * {@link PlayingState} and {@link WorldMapState}.
- * Spend 10 Firefly Jars to permanently gain +1 Max Heart (up to 10),
+ * Spend Firefly Jars to permanently gain +1 Max Heart (up to 10) or +1 Ally Slot (1 -> 2 max),
  * with extensible slots reserved for future Hero Skills, Ally Skills & Skins!
  */
 public final class FireflyUpgradeOverlay {
@@ -22,7 +22,8 @@ public final class FireflyUpgradeOverlay {
     public enum Outcome {
         NONE,
         CLOSED,
-        MAX_HEART_UPGRADED
+        MAX_HEART_UPGRADED,
+        ALLY_SLOT_UPGRADED
     }
 
     private static final Font TITLE_FONT = new Font(Font.MONOSPACED, Font.BOLD, 11);
@@ -103,6 +104,23 @@ public final class FireflyUpgradeOverlay {
                 setFeedback("+1 Max Heart gained! Now " + ctx.maxHearts() + "/" + GameContext.MAX_HEARTS_CAP + " Hearts!", Palette.TEXT_GOLD);
                 return Outcome.MAX_HEART_UPGRADED;
             }
+            if (entry.category() == UpgradeCatalog.Category.ALLY_SLOT) {
+                if (!ctx.canUpgradeAllySlots()) {
+                    ctx.sound().playResist();
+                    setFeedback("Ally Slots already at max (" + GameContext.MAX_ALLY_SLOTS_CAP + "/" + GameContext.MAX_ALLY_SLOTS_CAP + ")!", Palette.LEAF_EMERALD);
+                    return Outcome.NONE;
+                }
+                if (!ctx.spendFireflyJars(entry.jarCost())) {
+                    int needed = entry.jarCost() - ctx.fireflyJars();
+                    ctx.sound().playResist();
+                    setFeedback("Need " + needed + " more Firefly " + (needed == 1 ? "Jar!" : "Jars!"), Palette.TEXT_CORAL);
+                    return Outcome.NONE;
+                }
+                ctx.upgradeAllySlots();
+                ctx.sound().playTameUpgrade();
+                setFeedback("+1 Ally Slot unlocked! Now " + ctx.maxAllySlots() + "/" + GameContext.MAX_ALLY_SLOTS_CAP + " Ally Slots!", Palette.TAME_PINK);
+                return Outcome.ALLY_SLOT_UPGRADED;
+            }
         }
         return Outcome.NONE;
     }
@@ -121,8 +139,8 @@ public final class FireflyUpgradeOverlay {
         g.setColor(new Color(18, 12, 26, 180));
         g.fillRect(0, 0, w, h);
 
-        int boxW = 278;
-        int boxH = 146;
+        int boxW = 282;
+        int boxH = 172;
         int bx = (w - boxW) / 2;
         int by = (h - boxH) / 2;
 
@@ -131,23 +149,29 @@ public final class FireflyUpgradeOverlay {
         g.setColor(Palette.UI_BORDER);
         g.drawRoundRect(bx, by, boxW, boxH, 9, 9);
 
-        // Header: Title + Live Firefly Jar count & Max Hearts badge
+        // Header: Title + Live Firefly Jar count, Ally Slots & Max Hearts badge
         g.setFont(TITLE_FONT);
         drawShadow(g, "FIREFLY UPGRADES", bx + 10, by + 16, Palette.TEXT_GOLD);
 
         g.setFont(SMALL_FONT);
         String heartMeta = ctx.maxHearts() + "/" + GameContext.MAX_HEARTS_CAP;
+        String slotMeta = ctx.maxAllySlots() + "/" + GameContext.MAX_ALLY_SLOTS_CAP;
         String jarMeta = String.valueOf(ctx.fireflyJars());
         FontMetrics sfm = g.getFontMetrics();
         int rightCursor = bx + boxW - 10;
 
         rightCursor -= sfm.stringWidth(heartMeta);
         drawShadow(g, heartMeta, rightCursor, by + 15, Palette.TEXT_CORAL);
-        rightCursor -= 12;
+        rightCursor -= 11;
         g.drawImage(ctx.sprites().heartFull.image(), rightCursor, by + 8, 9, 7, null);
 
-        rightCursor -= 8 + sfm.stringWidth(jarMeta);
-        Color jarColor = ctx.fireflyJars() >= UpgradeCatalog.HEART_UPGRADE_COST ? Palette.TEXT_GOLD : Palette.FIREFLY_CORE;
+        rightCursor -= 7 + sfm.stringWidth(slotMeta);
+        drawShadow(g, slotMeta, rightCursor, by + 15, Palette.TAME_PINK);
+        rightCursor -= 9;
+        g.drawImage(ctx.sprites().miniHeart.image(), rightCursor, by + 9, null);
+
+        rightCursor -= 7 + sfm.stringWidth(jarMeta);
+        Color jarColor = ctx.canAffordAnyUpgrade() ? Palette.TEXT_GOLD : Palette.FIREFLY_CORE;
         drawShadow(g, jarMeta, rightCursor, by + 15, jarColor);
         rightCursor -= 10;
         g.drawImage(ctx.sprites().miniFirefly.image(), rightCursor, by + 10, null);
@@ -190,7 +214,8 @@ public final class FireflyUpgradeOverlay {
             if (!entry.available()) {
                 badge = "[SOON]";
                 badgeColor = Palette.TEXT_VIOLET;
-            } else if (entry.category() == UpgradeCatalog.Category.MAX_HEART && !ctx.canUpgradeMaxHearts()) {
+            } else if ((entry.category() == UpgradeCatalog.Category.MAX_HEART && !ctx.canUpgradeMaxHearts())
+                    || (entry.category() == UpgradeCatalog.Category.ALLY_SLOT && !ctx.canUpgradeAllySlots())) {
                 badge = "MAXED!";
                 badgeColor = Palette.LEAF_EMERALD;
             } else {
@@ -202,9 +227,16 @@ public final class FireflyUpgradeOverlay {
             drawShadow(g, badge, bx + boxW - bw - 14, ry + 10, badgeColor);
 
             // Description line
-            String desc = (entry.category() == UpgradeCatalog.Category.MAX_HEART && ctx.canUpgradeMaxHearts())
-                ? ("Max Hearts: " + ctx.maxHearts() + " -> " + (ctx.maxHearts() + 1) + " (+1 Heart healed!)")
-                : entry.description();
+            String desc;
+            if (entry.category() == UpgradeCatalog.Category.MAX_HEART && ctx.canUpgradeMaxHearts()) {
+                desc = "Max Hearts: " + ctx.maxHearts() + " -> " + (ctx.maxHearts() + 1) + " (+1 Heart healed!)";
+            } else if (entry.category() == UpgradeCatalog.Category.ALLY_SLOT) {
+                desc = ctx.canUpgradeAllySlots()
+                    ? ("Ally Slots: " + ctx.maxAllySlots() + " -> " + (ctx.maxAllySlots() + 1) + " (Max " + GameContext.MAX_ALLY_SLOTS_CAP + " allies!)")
+                    : ("Max Ally Slots unlocked (" + GameContext.MAX_ALLY_SLOTS_CAP + "/" + GameContext.MAX_ALLY_SLOTS_CAP + ")!");
+            } else {
+                desc = entry.description();
+            }
             drawShadow(g, desc, bx + 24, ry + 20, entry.available() ? Palette.TEXT_CREAM : new Color(155, 145, 170));
         }
 

@@ -3,7 +3,6 @@ package com.acornhop.state;
 import com.acornhop.core.Camera;
 import com.acornhop.core.ElementType;
 import com.acornhop.core.InputState;
-import com.acornhop.core.TamingStats;
 import com.acornhop.entity.AcornTreat;
 import com.acornhop.entity.ClockworkQueen;
 import com.acornhop.entity.Collectible;
@@ -37,7 +36,7 @@ import java.util.Random;
 
 /**
  * Active platforming gameplay state: manages level loading, entity updates,
- * Pip the Fox's Fireball & Crystal-upgradable Taming Orb (1 -> 3 Ally Slots),
+ * Pip the Fox's Fireball & Taming Orb (1 Ally Slot by default, upgradable to Max 2 via [U]),
  * riding allies for Double Jump / Free Flight / Water Walking,
  * ally battle assistance, ally-sacrifice revival for both Fox & Frog, checkpoints, and HUD.
  */
@@ -60,7 +59,7 @@ public final class PlayingState implements GameState {
         new TutorialHint(5,   "Move & Jump",                  "Arrows: move · SPACE: jump (clears 2 blocks!)"),
         new TutorialHint(19,  "Fox Fireball [F]",             "Tap F: arc · Hold F: straight · Up+F: burn bushes!"),
         new TutorialHint(37,  "Ground Slam [SPACE -> DOWN]",  "Jump then tap DOWN mid-air to smash Bricks & Ice!"),
-        new TutorialHint(56,  "Tame Robo-Bugs [D]",           "Hit bots 3x with [D] to tame · Crystals add slots!"),
+        new TutorialHint(56,  "Tame Robo-Bugs [D]",           "Hit bots 3x with [D] to tame · Unlock 2nd slot in [U]!"),
         new TutorialHint(78,  "Ride Ally [S] — Double Jump",  "Press S on Beetle-Bot · SPACE mid-air = 2x Jump!"),
         new TutorialHint(102, "Ride Wing-Bot [S] — Flight",   "Tame Wing-Bot & press S · UP/SPACE to fly & hover!"),
         new TutorialHint(128, "Bramble's Cozy Cabin Ahead!",  "Walk up to meet Bramble the Frog at the Cabin!")
@@ -210,8 +209,9 @@ public final class PlayingState implements GameState {
         this.particles.clear();
         clearAttackCharges();
 
-        // Bring your loyal tamed squad along into the next stage!
-        for (int i = 0; i < carriedAllies.size(); i++) {
+        // Bring your loyal tamed squad along into the next stage (capped at unlocked Ally Slots, max 2)!
+        int carryCount = Math.min(carriedAllies.size(), ctx.maxAllySlots());
+        for (int i = 0; i < carryCount; i++) {
             Critter prev = carriedAllies.get(i);
             double ax = Math.max(4, respawnPoint.x - 14 - i * 12);
             double ay = respawnPoint.y - (prev.getVariant() == Critter.Variant.FLYER ? 16 : 0);
@@ -440,6 +440,10 @@ public final class PlayingState implements GameState {
                 player.upgradeMaxHearts(ctx.maxHearts());
                 camera.triggerShake(1.6, 0.14);
                 Particle.spawnSparkles(particles, rng, player.getCenterX(), player.getCenterY(), Palette.TEXT_CORAL, 14);
+                Particle.spawnSparkles(particles, rng, player.getCenterX(), player.getCenterY(), Palette.TEXT_GOLD, 12);
+            } else if (out == FireflyUpgradeOverlay.Outcome.ALLY_SLOT_UPGRADED) {
+                camera.triggerShake(1.6, 0.14);
+                Particle.spawnSparkles(particles, rng, player.getCenterX(), player.getCenterY(), Palette.TAME_PINK, 16);
                 Particle.spawnSparkles(particles, rng, player.getCenterX(), player.getCenterY(), Palette.TEXT_GOLD, 12);
             }
             return;
@@ -767,39 +771,43 @@ public final class PlayingState implements GameState {
                         Particle.spawnSparkles(particles, rng, item.getCenterX(), item.getCenterY(), Palette.SPARKLE_GOLD, 8);
                     }
                     case FIREFLY_JAR -> {
-                        boolean wasReady = ctx.canAffordHeartUpgrade();
+                        boolean wasReady = ctx.canAffordAnyUpgrade();
                         levelFireflies++;
                         totalFireflies++;
                         ctx.addFireflyJar();
                         Particle.spawnSparkles(particles, rng, item.getCenterX(), item.getCenterY(), Palette.FIREFLY_CORE, 14);
-                        if (!wasReady && ctx.canAffordHeartUpgrade()) {
+                        if (!wasReady && ctx.canAffordAnyUpgrade()) {
                             ctx.sound().playTameUpgrade();
                             Particle.spawnSparkles(particles, rng, player.getCenterX(), player.getCenterY(), Palette.TEXT_GOLD, 16);
-                            showBanner(
-                                "10 Firefly Jars Collected!",
-                                "Press [U] anytime to claim +1 Max Heart!",
-                                2.8
-                            );
+                            String sub;
+                            if (ctx.canAffordHeartUpgrade() && ctx.canAffordAllySlotUpgrade()) {
+                                sub = "Press [U] for +1 Max Heart or +1 Ally Slot!";
+                            } else if (ctx.canAffordAllySlotUpgrade()) {
+                                sub = "Press [U] anytime to unlock a 2nd Ally Slot!";
+                            } else {
+                                sub = "Press [U] anytime to claim +1 Max Heart!";
+                            }
+                            showBanner("Firefly Upgrade Ready!", sub, 2.8);
                         } else {
                             ctx.sound().playFirefly();
                         }
                     }
                     case TAMING_CRYSTAL -> {
-                        TamingStats before = TamingStats.forCrystals(tamingCrystals);
                         tamingCrystals++;
-                        TamingStats after = TamingStats.forCrystals(tamingCrystals);
-                        if (after.maxSlots() > before.maxSlots()) {
-                            ctx.sound().playTameUpgrade();
-                            camera.triggerShake(1.5, 0.14);
-                            Particle.spawnSparkles(particles, rng, player.getCenterX(), player.getCenterY(), Palette.TAME_VIOLET, 16);
-                            Particle.spawnSparkles(particles, rng, item.getCenterX(), item.getCenterY(), Palette.TAME_PINK, 12);
-                            String sub = after.maxSlots() >= TamingStats.MAX_SLOTS_CAP
-                                ? "All 3 Ally Taming Slots unlocked!"
-                                : "You can now tame up to " + after.maxSlots() + " allies at once!";
-                            showBanner("Ally Slot Unlocked! (" + after.maxSlots() + "/3)", sub, 2.6);
-                        } else {
-                            ctx.sound().playCrystal();
-                            Particle.spawnSparkles(particles, rng, item.getCenterX(), item.getCenterY(), Palette.TAME_VIOLET, 12);
+                        ctx.sound().playCrystal();
+                        Particle.spawnSparkles(particles, rng, item.getCenterX(), item.getCenterY(), Palette.TAME_VIOLET, 14);
+                        boolean refreshedAny = false;
+                        for (Critter ally : getActiveAllies()) {
+                            if (ally.isDamaged() || ally.isExhausted()) {
+                                ally.feedAcorn();
+                                refreshedAny = true;
+                                Particle.spawnSparkles(particles, rng, ally.getCenterX(), ally.getCenterY(), Palette.TAME_PINK, 10);
+                            }
+                        }
+                        if (refreshedAny) {
+                            showBanner("Taming Crystal! Ally Energized!", "Restored Ally HP & riding stamina!", 2.0);
+                        } else if (ctx.canUpgradeAllySlots()) {
+                            showBanner("Taming Crystal Collected!", "Unlock a 2nd Ally Slot (Max 2) in [U] Upgrades!", 2.0);
                         }
                     }
                     case HEART_HEAL -> {
@@ -978,7 +986,10 @@ public final class PlayingState implements GameState {
             Critter currentMount = player.getMountedAlly();
             if (allies.size() == 1) {
                 ctx.sound().playResist();
-                showBanner("Only 1 Tamed Ally!", "Tame more bots (up to 3) to swap with [W]!", 1.6);
+                String sub = ctx.canUpgradeAllySlots()
+                    ? "Unlock 2nd Ally Slot in [U] Upgrades to swap [W]!"
+                    : "Tame a 2nd bot (max " + GameContext.MAX_ALLY_SLOTS_CAP + ") to swap with [W]!";
+                showBanner("Only 1 Tamed Ally!", sub, 1.8);
                 return;
             }
             int curIdx = allies.indexOf(currentMount);
@@ -1962,9 +1973,9 @@ public final class PlayingState implements GameState {
                                 }
                             }
                             case TAMING_ORB -> {
-                                TamingStats stats = TamingStats.forCrystals(tamingCrystals);
+                                int maxSlots = ctx.maxAllySlots();
                                 int activeAllies = getActiveAllies().size();
-                                boolean hasSlot = activeAllies < stats.maxSlots();
+                                boolean hasSlot = activeAllies < maxSlots;
                                 boolean nowTamed = beetle.applyTamePulse(proj.getPower(), hasSlot);
 
                                 if (nowTamed) {
@@ -1974,16 +1985,16 @@ public final class PlayingState implements GameState {
                                     Particle.spawnSparkles(particles, rng, beetle.getCenterX(), beetle.getCenterY(), Palette.TAME_VIOLET, 8);
                                     showBanner(
                                         beetle.getVariant().displayName() + " Joined You!",
-                                        "Press [S] to Ride (" + beetle.getVariant().mountTag() + ")! Slots: " + (activeAllies + 1) + "/" + stats.maxSlots(),
+                                        "Press [S] to Ride (" + beetle.getVariant().mountTag() + ")! Slots: " + (activeAllies + 1) + "/" + maxSlots,
                                         2.4
                                     );
                                 } else if (!hasSlot) {
                                     ctx.sound().playCrystal();
                                     Particle.spawnSparkles(particles, rng, beetle.getCenterX(), beetle.getCenterY(), Palette.TAME_VIOLET, 8);
-                                    String sub = stats.maxSlots() < TamingStats.MAX_SLOTS_CAP
-                                        ? "Collect Taming Crystals for up to 3 slots!"
-                                        : "Max 3 allies active!";
-                                    showBanner("Ally Slots Full (" + activeAllies + "/" + stats.maxSlots() + ")", sub, 1.9);
+                                    String sub = maxSlots < GameContext.MAX_ALLY_SLOTS_CAP
+                                        ? "Open [U] Upgrades to unlock a 2nd Ally Slot!"
+                                        : "Max " + GameContext.MAX_ALLY_SLOTS_CAP + " allies active!";
+                                    showBanner("Ally Slots Full (" + activeAllies + "/" + maxSlots + ")", sub, 1.9);
                                 } else {
                                     ctx.sound().playCrystal();
                                     Particle.spawnSparkles(particles, rng, beetle.getCenterX(), beetle.getCenterY(), Palette.TAME_VIOLET, 8);
@@ -2278,28 +2289,28 @@ public final class PlayingState implements GameState {
         g.drawImage(ctx.sprites().miniAcorn.image(), 128, 5, null);
         drawShadowText(g, String.valueOf(totalAcorns), 138, 12, Palette.TEXT_CREAM);
 
-        // Spendable Firefly Jars (pulses gold when >= 10 Jars ready to claim +1 Max Heart via [U]!)
-        boolean upgradeReady = ctx.canAffordHeartUpgrade();
+        // Spendable Firefly Jars (pulses gold when >= 10 Jars ready to claim an upgrade via [U]!)
+        boolean upgradeReady = ctx.canAffordAnyUpgrade();
         g.drawImage(ctx.sprites().miniFirefly.image(), 156, 6, null);
         Color jarColor = upgradeReady
             ? ((((int) (frogAnimTime * 6.0) % 2) == 0) ? Palette.TEXT_GOLD : Color.WHITE)
             : Palette.FIREFLY_CORE;
         drawShadowText(g, String.valueOf(ctx.fireflyJars()), 166, 12, jarColor);
 
-        // Ally Taming Slots (1..3 unlocked via crystals) + Crystal counter
-        TamingStats taming = TamingStats.forCrystals(tamingCrystals);
+        // Ally Taming Slots (starts at 1, upgradable to max 2 via [U]) + Crystal counter
+        int maxSlots = ctx.maxAllySlots();
         List<Critter> activeAllyList = getActiveAllies();
         int activeAllies = activeAllyList.size();
         Critter highlightedAlly = player.isMounted() ? player.getMountedAlly() : preferredAlly;
         int slotStartX = 188;
-        for (int i = 0; i < TamingStats.MAX_SLOTS_CAP; i++) {
-            int sx = slotStartX + i * 7;
+        for (int i = 0; i < GameContext.MAX_ALLY_SLOTS_CAP; i++) {
+            int sx = slotStartX + i * 8;
             if (i < activeAllies) {
                 boolean selectedSlot = activeAllyList.get(i) == highlightedAlly;
                 g.setColor(selectedSlot ? Palette.TEXT_GOLD : Palette.OUTLINE);
                 g.fillRect(sx - 1, 5, 7, 7);
                 g.drawImage(ctx.sprites().miniHeart.image(), sx, 6, null);
-            } else if (i < taming.maxSlots()) {
+            } else if (i < maxSlots) {
                 g.setColor(Palette.OUTLINE);
                 g.fillRect(sx - 1, 5, 7, 7);
                 g.setColor(Palette.TEXT_VIOLET);
@@ -2310,8 +2321,8 @@ public final class PlayingState implements GameState {
             }
         }
 
-        g.drawImage(ctx.sprites().miniCrystal.image(), 214, 5, null);
-        drawShadowText(g, String.valueOf(tamingCrystals), 223, 12, Palette.TEXT_VIOLET);
+        g.drawImage(ctx.sprites().miniCrystal.image(), 210, 5, null);
+        drawShadowText(g, String.valueOf(tamingCrystals), 219, 12, Palette.TEXT_VIOLET);
 
         // Mount ability / Fox power / ride / upgrade prompt (right)
         g.setFont(SMALL_FONT);
@@ -2335,7 +2346,13 @@ public final class PlayingState implements GameState {
                 rightColor = Palette.TEXT_MINT;
             }
         } else if (upgradeReady) {
-            rightInfo = "[U]Upgrade! (+1 Heart)";
+            if (ctx.canAffordHeartUpgrade() && ctx.canAffordAllySlotUpgrade()) {
+                rightInfo = "[U]Upgrade! (Heart/Ally)";
+            } else if (ctx.canAffordAllySlotUpgrade()) {
+                rightInfo = "[U]Upgrade! (+1 Ally)";
+            } else {
+                rightInfo = "[U]Upgrade! (+1 Heart)";
+            }
             rightColor = Palette.TEXT_GOLD;
         } else if (findNearestMountableAlly() != null) {
             rightInfo = (ctx.heroKind() == SpriteBank.HeroKind.FOX)

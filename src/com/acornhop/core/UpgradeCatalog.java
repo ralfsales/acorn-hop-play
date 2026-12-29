@@ -4,15 +4,17 @@ import java.util.List;
 
 /**
  * Central extensible catalog of Firefly Jar upgrades.
- * Currently unlocks +1 Max Heart for 10 Firefly Jars, with structured slots
- * ready for future Hero Skills, Ally Skills, and Hero/Ally Skins!
+ * Unlocks +1 Max Heart (up to 10) and +1 Ally Slot (1 -> 2 max) for Firefly Jars,
+ * with structured slots ready for future Hero Skills, Ally Skills, and Hero/Ally Skins!
  */
 public final class UpgradeCatalog {
 
     public static final int HEART_UPGRADE_COST = 10;
+    public static final int ALLY_SLOT_UPGRADE_COST = 10;
 
     public enum Category {
         MAX_HEART("Heart"),
+        ALLY_SLOT("Slot"),
         HERO_SKILL("Skill"),
         ALLY_SKILL("Ally"),
         SKIN("Skin");
@@ -42,6 +44,14 @@ public final class UpgradeCatalog {
             "+1 Max Heart",
             "Permanently gain +1 Max Heart & heal immediately!",
             HEART_UPGRADE_COST,
+            true
+        ),
+        new UpgradeEntry(
+            "ally_slot",
+            Category.ALLY_SLOT,
+            "+1 Ally Slot",
+            "Permanently unlock a 2nd Ally Slot (Max 2 allies)!",
+            ALLY_SLOT_UPGRADE_COST,
             true
         ),
         new UpgradeEntry(
