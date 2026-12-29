@@ -15,7 +15,8 @@ import java.util.BitSet;
  *  - A          : Switch Hero (Pip the Fox <-> Bramble the Frog)
  *  - S          : Ride / Dismount Ally
  *  - W          : Switch / Cycle Active Ally (swap mount or choose lead ally!)
- *  - Q / E / R / M : Pause (Q/Esc), World Map when paused (E), Respawn (R), Mute Sound (M)
+ *  - E          : Release Active Ally (frees slot to tame another; Map while paused)
+ *  - Q / R / M  : Pause (Q/Esc), Respawn (R), Mute Sound (M)
  */
 public final class InputState implements KeyListener {
 
@@ -129,7 +130,12 @@ public final class InputState implements KeyListener {
         return isJustPressed(KeyEvent.VK_M);
     }
 
-    /** Return to Title while paused (E). */
+    /** Release active/mounted tamed ally (E during gameplay) to free an ally slot. */
+    public boolean isReleaseAllyJustPressed() {
+        return isJustPressed(KeyEvent.VK_E);
+    }
+
+    /** Return to World Map while paused (E). */
     public boolean isTitleJustPressed() {
         return isJustPressed(KeyEvent.VK_E);
     }

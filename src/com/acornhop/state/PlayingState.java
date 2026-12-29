@@ -575,12 +575,15 @@ public final class PlayingState implements GameState {
             return;
         }
 
-        // Mount / Dismount any tamed ally with [S], and Switch / Cycle between allies with [W]!
+        // Mount / Dismount any tamed ally with [S], Switch / Cycle with [W], and Release with [E]!
         if (input.isSwitchAllyJustPressed()) {
             handleSwitchAlly();
         }
         if (input.isMountJustPressed()) {
             handleMountToggle();
+        }
+        if (input.isReleaseAllyJustPressed()) {
+            handleReleaseAlly();
         }
 
         // Update sideways-moving sky platforms first so their deltaX carries the hero cleanly!
@@ -1080,8 +1083,51 @@ public final class PlayingState implements GameState {
         Particle.spawnSparkles(particles, rng, next.getCenterX(), next.getCenterY(), Palette.SPARKLE_GOLD, 6);
         showBanner(
             "Active Ally: " + next.getVariant().displayName() + " (" + next.getVariant().mountTag() + ")",
-            allies.size() > 1 ? "Press [S] to Ride · [W] to switch ally!" : "Called to your side — press [S] to Ride!",
+            allies.size() > 1 ? "Press [S] to Ride · [W] to switch · [E] to release!" : "Called to your side — [S] Ride · [E] Release!",
             1.9
+        );
+    }
+
+    /**
+     * Releases the currently mounted (or active/lead) tamed ally back into the wild with [E],
+     * immediately freeing an Ally Slot so Pip can tame a different Robo-Bug!
+     */
+    private void handleReleaseAlly() {
+        List<Critter> allies = getActiveAllies();
+        if (allies.isEmpty()) {
+            ctx.sound().playResist();
+            showBanner("No Tamed Allies to Release!", "Hit wild bots 3x with [D as Fox] to tame!", 1.8);
+            return;
+        }
+
+        Critter target;
+        if (player.isMounted()) {
+            target = player.dismount(false);
+        } else if (preferredAlly != null && preferredAlly.isActive() && preferredAlly.isTamed()) {
+            target = preferredAlly;
+        } else {
+            target = allies.get(0);
+        }
+
+        if (target == null) {
+            return;
+        }
+        double tx = target.getCenterX();
+        double ty = target.getCenterY();
+        target.unpark();
+        target.setMounted(false);
+        target.setActive(false);
+
+        List<Critter> remaining = getActiveAllies();
+        preferredAlly = remaining.isEmpty() ? null : remaining.get(0);
+
+        ctx.sound().playAcorn();
+        Particle.spawnSparkles(particles, rng, tx, ty, Palette.TAME_PINK, 12);
+        Particle.spawnLeaves(particles, rng, tx, ty, 10);
+        showBanner(
+            "Released " + target.getVariant().displayName() + "!",
+            "Ally slot freed (" + remaining.size() + "/" + ctx.maxAllySlots() + ") — ready to tame a new ally!",
+            2.2
         );
     }
 
@@ -2223,8 +2269,8 @@ public final class PlayingState implements GameState {
                                     ctx.sound().playCrystal();
                                     Particle.spawnSparkles(particles, rng, beetle.getCenterX(), beetle.getCenterY(), Palette.TAME_VIOLET, 8);
                                     String sub = maxSlots < GameContext.MAX_ALLY_SLOTS_CAP
-                                        ? "Open [U] Upgrades to unlock a 2nd Ally Slot!"
-                                        : "Max " + GameContext.MAX_ALLY_SLOTS_CAP + " allies active!";
+                                        ? "Press [E] to release ally or [U] for 2nd slot!"
+                                        : "Max " + GameContext.MAX_ALLY_SLOTS_CAP + " allies! Press [E] to release one!";
                                     showBanner("Ally Slots Full (" + activeAllies + "/" + maxSlots + ")", sub, 1.9);
                                 } else {
                                     ctx.sound().playCrystal();
@@ -2668,8 +2714,8 @@ public final class PlayingState implements GameState {
         drawCenteredText(g, "F : Fire/Water   D : Tame/Vine", w / 2, y + 46, Palette.FIRE_GOLD);
         drawCenteredText(g, "Arrows : Move/Aim   SPACE : Jump", w / 2, y + 58, Palette.SPARKLE_GOLD);
         drawCenteredText(g, "Beetle-Bot Mid-air Down : Ground Slam", w / 2, y + 70, Palette.WATER_MINT);
-        drawCenteredText(g, "A : Switch Hero   S : Ride   W : Ally", w / 2, y + 82, Palette.TAME_PINK);
-        drawCenteredText(g, "U : Upgrades   M : Sound   E : Map", w / 2, y + 93, Palette.TEXT_CORAL);
+        drawCenteredText(g, "A : Hero  S : Ride  W : Cycle  E : Release", w / 2, y + 82, Palette.TAME_PINK);
+        drawCenteredText(g, "U : Upgrades  M : Sound  E (Paused) : Map", w / 2, y + 93, Palette.TEXT_CORAL);
     }
 
     private static void drawShadowText(Graphics2D g, String text, int x, int y, Color color) {
