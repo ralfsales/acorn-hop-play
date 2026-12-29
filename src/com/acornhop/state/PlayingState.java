@@ -1250,7 +1250,7 @@ public final class PlayingState implements GameState {
                 continue;
             }
 
-            // 1. Active ally engages a wild foe (defeats foe, taking 0.5 HP or 1.0 HP on type disadvantage unless foe is vine-wrapped!)
+            // 1. Active ally attacks a wild foe — defeats the foe cleanly WITHOUT taking recoil damage!
             if (ally.canAttackWild()) {
                 boolean fought = false;
                 for (Critter foe : critters) {
@@ -1258,8 +1258,6 @@ public final class PlayingState implements GameState {
                         continue;
                     }
                     if (ally.intersects(foe)) {
-                        boolean wrapped = foe.isVineWrapped();
-                        ElementType foeElem = foe.getElement();
                         double foeCx = foe.getCenterX();
                         foe.setActive(false);
                         ally.onBattleVictory();
@@ -1269,10 +1267,6 @@ public final class PlayingState implements GameState {
                         Particle.spawnSparkles(particles, rng, foeCx, foe.getCenterY(), Palette.TEXT_GOLD, 6);
                         Particle.spawnLeaves(particles, rng, foeCx, foe.getCenterY(), 6);
                         maybeDropFromDefeatedFoe(foe.getX(), foe.getY());
-                        if (!wrapped) {
-                            Critter.AllyDamageResult dmg = ally.takeAllyCombatDamage(foeElem, foeCx);
-                            handleAllyDamageFeedback(ally, dmg, foeElem);
-                        }
                         fought = true;
                         break;
                     }
@@ -1282,7 +1276,7 @@ public final class PlayingState implements GameState {
                 }
             }
 
-            // 2. Wild foe direct contact attack against an unmounted tamed ally (0.5 HP, or 1.0 HP with type advantage!)
+            // 2. Wild foe attacks an unmounted tamed ally (allies only take combat damage when a foe attacks us!)
             if (!ally.isDamageInvulnerable()) {
                 for (Critter foe : critters) {
                     if (foe == ally || !foe.isActive() || foe.isTamed() || foe.isVineWrapped()) {
@@ -1293,17 +1287,6 @@ public final class PlayingState implements GameState {
                         handleAllyDamageFeedback(ally, dmg, foe.getElement());
                         break;
                     }
-                }
-            }
-
-            // 3. Elemental fire/magma hazards damage unmounted tamed allies (0.5 HP, or 1.0 HP vs Grass allies!)
-            if (ally.isActive() && !ally.isDamageInvulnerable()) {
-                int col = (int) Math.floor(ally.getCenterX() / TileMap.TILE_SIZE);
-                int midRow = (int) Math.floor(ally.getCenterY() / TileMap.TILE_SIZE);
-                int footRow = (int) Math.floor((ally.getY() + ally.getHeight() - 1) / TileMap.TILE_SIZE);
-                if (tileMap.isHazardAt(col, midRow) || tileMap.isHazardAt(col, footRow)) {
-                    Critter.AllyDamageResult dmg = ally.takeAllyCombatDamage(ElementType.FIRE, ally.getCenterX() + 6);
-                    handleAllyDamageFeedback(ally, dmg, ElementType.FIRE);
                 }
             }
         }
