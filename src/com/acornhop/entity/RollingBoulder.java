@@ -171,7 +171,7 @@ public final class RollingBoulder extends Entity {
                 int dir = vx >= 0 ? 1 : -1;
                 for (PuzzleGate linked : gates) {
                     if (linked.sharesVaultWith(gate)) {
-                        linked.slamOpen(dir);
+                        linked.breakOpen(dir);
                     }
                 }
                 this.slammedGate = gate;

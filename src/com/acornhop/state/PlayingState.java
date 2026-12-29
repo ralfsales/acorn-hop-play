@@ -1127,7 +1127,7 @@ public final class PlayingState implements GameState {
             if (total > 0 && activeCount == total) {
                 for (PuzzleGate linked : puzzleGates) {
                     if (linked.getVaultGroupId() == group) {
-                        linked.slamOpen(1);
+                        linked.slideOpen();
                         Particle.spawnSparkles(particles, rng, linked.getCenterX(), linked.getCenterY(), Palette.TEXT_GOLD, 16);
                     }
                 }
@@ -1142,9 +1142,9 @@ public final class PlayingState implements GameState {
                         ally.unpark();
                     }
                 }
-                ctx.sound().playShatter();
+                ctx.sound().playSeesawCreak();
                 ctx.sound().playPuzzleSolved();
-                camera.triggerShake(3.2, 0.22);
+                camera.triggerShake(2.2, 0.18);
                 showBanner("All Mechanisms Active — Vault Open!", "Douse the uncovered Light Pole with Frog [F]!", 2.4);
             }
         }
@@ -1740,14 +1740,14 @@ public final class PlayingState implements GameState {
             }
         }
         for (PuzzleGate gate : puzzleGates) {
-            if (gate.slamOpen(1)) {
-                ctx.sound().playShatter();
+            if (gate.slideOpen()) {
+                ctx.sound().playSeesawCreak();
                 Particle.spawnSparkles(particles, rng, gate.getCenterX(), gate.getCenterY(), Palette.TEXT_GOLD, 18);
             }
         }
         showBanner(
             "Clockwork Queen Defeated!",
-            "Iron Gate slammed open — enter the Cozy Cabin!",
+            "Iron Gate slid open — enter the Cozy Cabin!",
             3.2
         );
     }
