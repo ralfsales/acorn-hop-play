@@ -132,21 +132,25 @@ public final class BackgroundRenderer {
             drawCloudSea(g, cameraX * 0.42 + time * 8.0, height - 16 + sinkPx, new Color(0xE8F4FF), 44);
         } else if (skyIslands) {
             // High-altitude vista: distant floating mini-islets + billowy sunlit cloud sea below!
-            drawDistantSkyIslets(g, cameraX * 0.22, 78);
-            drawCloudSea(g, cameraX * 0.32 + time * 6.0, height - 28, new Color(0xDCEFFA), 52);
-            drawCloudSea(g, cameraX * 0.48 + time * 9.0, height - 14, Palette.CLOUD_LIGHT, 40);
+            int sinkPx = (int) Math.round(alt * 18.0);
+            drawDistantSkyIslets(g, cameraX * 0.22, 78 + sinkPx);
+            drawCloudSea(g, cameraX * 0.32 + time * 6.0, height - 28 + sinkPx, new Color(0xDCEFFA), 52);
+            drawCloudSea(g, cameraX * 0.48 + time * 9.0, height - 14 + sinkPx, Palette.CLOUD_LIGHT, 40);
         } else {
+            // Gently lower treeline & hills as the hero climbs high up mountain paths!
+            int hillSink = (int) Math.round(alt * 16.0);
+            int pineSink = (int) Math.round(alt * 22.0);
             // 5. Distant rolling forest hills (parallax 0.2)
             Color hillColor = twilight ? new Color(0x3D8B74) : (lagoon ? new Color(0x38B6A8) : Palette.FAR_HILLS);
-            drawRollingHills(g, cameraX * 0.20, height - 56, hillColor);
+            drawRollingHills(g, cameraX * 0.20, height - 56 + hillSink, hillColor);
 
             // 6. Mid-distance pine silhouettes (parallax 0.35)
             Color pineColor = twilight ? new Color(0x27685B) : (lagoon ? new Color(0x238E8A) : Palette.FAR_PINES);
-            drawPineLayer(g, cameraX * 0.35, height - 34, pineColor, 26);
+            drawPineLayer(g, cameraX * 0.35, height - 34 + pineSink, pineColor, 26);
 
             // 7. Near cozy woodland trunks & canopy (parallax 0.55)
             Color nearColor = twilight ? new Color(0x1D5148) : (lagoon ? new Color(0x1E766E) : Palette.MID_TREES);
-            drawNearForest(g, cameraX * 0.55, nearColor);
+            drawNearForest(g, cameraX * 0.55, nearColor, pineSink);
         }
 
         // 8. Ambient glowing fireflies / star-motes drifting gently
@@ -270,15 +274,15 @@ public final class BackgroundRenderer {
         }
     }
 
-    private void drawNearForest(Graphics2D g, double offset, Color canopyColor) {
+    private void drawNearForest(Graphics2D g, double offset, Color canopyColor, int verticalOffset) {
         int spacing = 64;
         int start = -((int) offset % spacing) - spacing;
         int idx = 0;
         for (int x = start; x < width + spacing; x += spacing) {
             int trunkW = 8;
-            int trunkY = height - 68 - (idx % 2) * 12;
+            int trunkY = height - 68 - (idx % 2) * 12 + verticalOffset;
             g.setColor(Palette.MID_TRUNK);
-            g.fillRect(x + 12, trunkY, trunkW, height - trunkY);
+            g.fillRect(x + 12, trunkY, trunkW, Math.max(0, height - trunkY));
 
             g.setColor(canopyColor);
             g.fillOval(x, trunkY - 16, 32, 26);
@@ -286,7 +290,7 @@ public final class BackgroundRenderer {
 
             // Soft cozy bush along the bottom edge
             g.setColor(Palette.NEAR_BUSH);
-            g.fillOval(x - 10, height - 18, 34, 24);
+            g.fillOval(x - 10, height - 18 + verticalOffset, 34, 24);
             idx++;
         }
     }

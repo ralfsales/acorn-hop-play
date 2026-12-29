@@ -835,7 +835,7 @@ public final class PlayingState implements GameState {
         // and serve as respawn checkpoints once uncovered!
         int litPoles = countLitPoles();
         int activeWild = countActiveWildCritters();
-        int wildCap = litPoles * 2 + 1;
+        int wildCap = litPoles * 3 + 2;
         for (LightPole pole : lightPoles) {
             if (pole.pollJustRevealed(tileMap)) {
                 ctx.sound().playCheckpoint();

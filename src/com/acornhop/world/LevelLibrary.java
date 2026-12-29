@@ -38,6 +38,55 @@ public final class LevelLibrary {
             }
         }
 
+        void putIfAir(int c, int r, char ch) {
+            if (c >= 0 && c < cols && r >= 0 && r < rows && g[r][c] == '.') {
+                g[r][c] = ch;
+            }
+        }
+
+        /** Copies an existing ASCII blueprint into this taller grid shifted down by {@code topPad} rows. */
+        void loadBaseRows(String[] base, int topPad) {
+            for (int r = 0; r < base.length; r++) {
+                String line = base[r];
+                int dstRow = r + topPad;
+                if (dstRow < 0 || dstRow >= rows) {
+                    continue;
+                }
+                for (int c = 0; c < Math.min(cols, line.length()); c++) {
+                    g[dstRow][c] = line.charAt(c);
+                }
+            }
+        }
+
+        /** Places a one-way mossy log platform across columns {@code c1..c2} at {@code row}. */
+        void ledge(int c1, int c2, int row) {
+            for (int c = Math.max(0, c1); c <= Math.min(cols - 1, c2); c++) {
+                putIfAir(c, row, '=');
+            }
+        }
+
+        /**
+         * Builds a sculpted, tapered grassy mountain terrace/peak hovering cleanly above
+         * the straight lower path so players can either go straight below or climb the mountain!
+         */
+        void mountainCrag(int c1, int c2, int topRow, int depth) {
+            for (int c = Math.max(0, c1); c <= Math.min(cols - 1, c2); c++) {
+                putIfAir(c, topRow, '#');
+            }
+            int span = c2 - c1 + 1;
+            if (depth >= 2) {
+                int inset = span >= 5 ? 1 : 0;
+                for (int c = Math.max(0, c1 + inset); c <= Math.min(cols - 1, c2 - inset); c++) {
+                    putIfAir(c, topRow + 1, 'D');
+                }
+            }
+            if (depth >= 3 && span >= 6) {
+                for (int c = Math.max(0, c1 + 2); c <= Math.min(cols - 1, c2 - 2); c++) {
+                    putIfAir(c, topRow + 2, 'D');
+                }
+            }
+        }
+
         void fillRect(int c1, int r1, int c2, int r2, char ch) {
             for (int r = Math.max(0, r1); r <= Math.min(rows - 1, r2); r++) {
                 for (int c = Math.max(0, c1); c <= Math.min(cols - 1, c2); c++) {
@@ -68,15 +117,16 @@ public final class LevelLibrary {
 
         /**
          * Places the Sunflower Bud ('^', Grass token) on the TOP-LEFT CORNER of an Iron Vault gate,
-         * the buried Vapor Machine ('@', Water + Fire token) at the very first tile in front of the gate
-         * (hidden behind bushes once the Sunflower vine climbs down!), plus a clean reach step.
+         * registers the linked Vapor Machine ('@', Water + Fire token — which relocates to a random
+         * spot before or ahead of the chamber when the Sunflower blooms!), plus clean steps on BOTH
+         * sides of the chamber so the hero can explore back and ahead freely!
          */
         void separatedElementalMechanisms(int vaultLeftCol, int floorRow, boolean solidStepOnly) {
             // Sunflower Bud perched directly on the TOP-LEFT CORNER of the Iron Gate
             put(vaultLeftCol, floorRow - 5, '^');
-            // Buried Vapor Machine at the very first tile in front of the gate (emerges hidden behind bushes!)
+            // Linked buried Vapor Machine (relocates to a random before/ahead spot upon Sunflower activation)
             put(vaultLeftCol - 1, floorRow - 1, '@');
-            // Clean reach step clear of the emerging bush cluster (leftCol-2..leftCol-1)
+            // Clean reach step on the left side to climb onto the gate roof
             if (solidStepOnly) {
                 put(vaultLeftCol - 4, floorRow - 1, '#');
                 put(vaultLeftCol - 3, floorRow - 2, '#');
@@ -126,16 +176,11 @@ public final class LevelLibrary {
     }
 
     private static LevelData sunlitGlade() {
-        // 148 columns x 14 rows — Extended Fox Tutorial Adventure!
-        //   Pip the Fox starts alone (no Hero Switch yet!) and learns every Fox mechanic step-by-step:
-        //     Zone 1 (0..18)   : Move & 2-Block Jump
-        //     Zone 2 (19..36)  : Fireball [F] (Tap arc / Hold straight / Up+F aim) & Burning Bushes
-        //     Zone 3 (37..55)  : Ground Slam [SPACE -> DOWN] smashing Stone Bricks & Ice
-        //     Zone 4 (56..77)  : Taming Robo-Bugs [D] & Unlocking Ally Slots via Crystals
-        //     Zone 5 (78..101) : Riding Beetle-Bot [S] (Double Jump onto 3-block cliff & dismount boost)
-        //     Zone 6 (102..126): Riding Wing-Bot [S] (Free Flight & auto-hover across the valley)
-        //     Zone 7 (127..147): Meet Bramble the Frog waiting at the Cozy Cabin!
-        String[] rows = {
+        // 148 columns x 20 rows — Extended Fox Tutorial Adventure with Branching Mountain Paths!
+        //   Lower straight route (row 17) teaches every Fox mechanic step-by-step, while TWO climbable
+        //   high mountain paths (Emerald Crag & Sunlit Peak) let you climb above the canopy for extra
+        //   platforming, extra foes, Golden Acorns, and a summit Firefly Jar!
+        String[] baseRows = {
             "....................................................................................................................................................",
             "....................................................................................................................................................",
             "....................................................................................................................................................",
@@ -151,26 +196,67 @@ public final class LevelLibrary {
             "DDDDDDDDDDDDDDDDD..DDDDDDDDDDDDDDDDDDDDDDDDD#####DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD....DDDDDDDDD...................DDDDDDDDDDDDDDDDDDDDD",
             "DDDDDDDDDDDDDDDDD..DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD....DDDDDDDDD...................DDDDDDDDDDDDDDDDDDDDD"
         };
+        GridBuilder b = new GridBuilder(148, 20);
+        b.loadBaseRows(baseRows, 6);
+
+        // Mountain Path #1 — Emerald Crag (cols 22..71, branch up from Bush zone & rejoin at Taming zone!)
+        b.ledge(21, 24, 15);
+        b.ledge(32, 35, 11);
+        b.mountainCrag(36, 41, 9, 2);
+        b.mountainCrag(43, 54, 7, 3);
+        b.mountainCrag(56, 61, 9, 2);
+        b.ledge(62, 65, 11);
+        b.putIfAir(38, 8, 'A');
+        b.putIfAir(45, 6, 'A');
+        b.putIfAir(48, 6, 'F');
+        b.putIfAir(51, 6, 'A');
+        b.putIfAir(58, 8, 'A');
+
+        // Mountain Path #2 — Sunlit Peak (cols 88..138, climb from Beetle Cliff over the Wing-Bot valley!)
+        b.ledge(89, 93, 11);
+        b.mountainCrag(95, 100, 9, 2);
+        b.mountainCrag(102, 116, 6, 2);
+        b.mountainCrag(118, 123, 8, 2);
+        b.ledge(125, 128, 10);
+        b.ledge(130, 133, 12);
+        b.ledge(134, 137, 14);
+        b.putIfAir(97, 8, 'A');
+        b.putIfAir(105, 5, 'A');
+        b.putIfAir(109, 5, 'A');
+        b.putIfAir(112, 5, 'A');
+        b.putIfAir(120, 7, 'A');
+
+        // Extra wild foes along BOTH the straight lower path and the mountain peaks!
+        b.putIfAir(16, 16, 'B');
+        b.putIfAir(34, 16, 'R');
+        b.putIfAir(55, 16, 'N');
+        b.putIfAir(74, 16, 'B');
+        b.putIfAir(127, 16, 'R');
+        b.putIfAir(132, 16, 'N');
+        b.putIfAir(39, 8, 'B');
+        b.putIfAir(46, 6, 'R');
+        b.putIfAir(50, 4, 'E');
+        b.putIfAir(59, 8, 'N');
+        b.putIfAir(98, 8, 'N');
+        b.putIfAir(106, 5, 'B');
+        b.putIfAir(110, 3, 'W');
+        b.putIfAir(114, 5, 'R');
+        b.putIfAir(122, 7, 'B');
+
         return new LevelData(
             "1-1  Sunlit Glade",
-            "Learn Pip the Fox's powers & meet Bramble at the Cabin!",
+            "Take the valley road or climb Sunlit Peaks to Bramble!",
             LevelData.Theme.SUNLIT,
-            rows,
+            b.toRows(),
             true
         );
     }
 
     private static LevelData fireflyCanopy() {
-        // 152 columns x 14 rows — Extended Frog & Hero-Swapping Tutorial Adventure!
-        //   Introduces switching between Pip the Fox & Bramble the Frog [A], all Frog powers,
-        //   Fox+Frog elemental combos, and the 4-Light-Pole main objective:
-        //     Zone 1 (0..20)   : Switch to Frog [A] & Extinguish Fire Arch [F]
-        //     Zone 2 (21..44)  : Douse Light Pole #1 ('L') with Water [F] (Fire re-lights!)
-        //     Zone 3 (45..67)  : Grass Vine Shot [D] — Grow Bushes to climb the 4-block cliff & wrap foes!
-        //     Zone 4 (68..94)  : Fox+Frog Combo — Grass [D] + Fire [F] through Roofed Brick Wall & Pole #2 ('3')
-        //     Zone 5 (95..120) : Solidify Magma with Water [F] -> Obsidian & Hidden Bush Pole #3 ('1')
-        //     Zone 6 (121..151): Freeze Pond Water with Water [F] -> Ice, Hidden Ice Pole #4 ('2') & Cabin!
-        String[] rows = {
+        // 152 columns x 20 rows — Frog Tutorial + Two High Canopy Mountain Routes!
+        //   Preserves the Wind-guarded Bush Cliff (cols 53..67) while adding Twilight Ridge (cols 14..50)
+        //   and Canopy Peak (cols 69..136) high above the brick vault & magma dam, plus extra foes!
+        String[] baseRows = {
             ".....................................................bbbbb[[[[[[[[[[....................................................................................",
             ".....................................................bbbbb[[[[[[[[[[....................................................................................",
             ".....................................................bbbbb[[[[[[[[[[....................................................................................",
@@ -186,24 +272,72 @@ public final class LevelLibrary {
             "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDKKKKKKKDDDDDDDDDDDDDDDDDD~~~~~~~DDDDDDDDDDDDDDDDDDD",
             "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDKKKKKKKDDDDDDDDDDDDDDDDDD~~~~~~~DDDDDDDDDDDDDDDDDDD"
         };
+        GridBuilder b = new GridBuilder(152, 20);
+        b.loadBaseRows(baseRows, 6);
+
+        // Mountain Path #1 — Twilight Ridge (cols 14..50, cleanly before the Bush Cliff Wind Zone!)
+        b.ledge(14, 17, 15);
+        b.ledge(18, 21, 13);
+        b.mountainCrag(22, 27, 10, 2);
+        b.mountainCrag(29, 39, 7, 3);
+        b.mountainCrag(41, 46, 9, 2);
+        b.ledge(47, 50, 11);
+        b.ledge(47, 50, 13);
+        b.ledge(47, 50, 15);
+        b.putIfAir(31, 6, 'A');
+        b.putIfAir(35, 6, 'A');
+        b.putIfAir(38, 6, 'A');
+        b.putIfAir(44, 8, 'A');
+
+        // Mountain Path #2 — Canopy Peak (cols 69..136, branching directly off top of the Bush Cliff!)
+        b.ledge(69, 73, 9);
+        b.mountainCrag(75, 88, 7, 3);
+        b.ledge(90, 95, 8);
+        b.mountainCrag(97, 109, 6, 3);
+        b.ledge(111, 114, 7);
+        b.mountainCrag(116, 126, 7, 2);
+        b.ledge(128, 131, 9);
+        b.ledge(132, 135, 11);
+        b.putIfAir(79, 6, 'A');
+        b.putIfAir(84, 6, 'A');
+        b.putIfAir(103, 5, 'F');
+        b.putIfAir(105, 5, 'A');
+        b.putIfAir(119, 6, 'A');
+        b.putIfAir(122, 6, 'A');
+
+        // Extra wild foes along lower trail & mountain peaks
+        b.putIfAir(19, 12, 'B');
+        b.putIfAir(25, 9, 'N');
+        b.putIfAir(33, 6, 'R');
+        b.putIfAir(36, 4, 'W');
+        b.putIfAir(43, 8, 'B');
+        b.putIfAir(39, 16, 'N');
+        b.putIfAir(46, 16, 'B');
+        b.putIfAir(71, 8, 'R');
+        b.putIfAir(77, 6, 'N');
+        b.putIfAir(82, 4, 'Q');
+        b.putIfAir(86, 6, 'B');
+        b.putIfAir(100, 5, 'R');
+        b.putIfAir(107, 5, 'N');
+        b.putIfAir(113, 4, 'W');
+        b.putIfAir(120, 6, 'B');
+        b.putIfAir(124, 6, 'R');
+        b.putIfAir(93, 16, 'B');
+        b.putIfAir(124, 16, 'N');
+
         return new LevelData(
             "1-2  Firefly Canopy",
-            "Switch [A] & master Frog's Water & Grass powers!",
+            "Master Frog powers & brave the high Canopy Mountains!",
             LevelData.Theme.TWILIGHT,
-            rows
+            b.toRows()
         );
     }
 
     private static LevelData lilypadLagoon() {
-        // 156 columns x 14 rows — Expanded Lagoon Puzzle Adventure (5 Light Poles)!
-        //   Zone 1 (0..28)   : Lagoon bay, Strider-Bot ride & Light Pole #1 ('Z', col 19)
-        //   Zone 2 (29..66)  : PUZZLE #1 — Freeze the lake [Frog F], burn right bush [Fox F] under seesaw '%' (col 36)
-        //                      so the Acorn-Stone ball rolls across the Ice into socket '@' (col 57), opening Gate '|' (col 59) to Pole #2!
-        //   Zone 3 (67..98)  : Magma Dam (solidify w/ Water) & Bush-Lift Canopy hiding Pole #3 ('1', col 88)
-        //   Zone 4 (99..136) : PUZZLE #2 — Smash middle Brick 'S' (col 117), freeze BOTH pools, tilt seesaw '%' (col 104)
-        //                      so the ball glides all the way to socket '@' (col 128), opening Gate '|' (col 130) to Pole #4!
-        //   Zone 5 (137..155): Final bay crossing, Ice-hidden Pole #5 ('4', col 146) & Cozy Cabin!
-        String[] rows = {
+        // 156 columns x 20 rows — Lagoon Puzzles + Two Towering Sea-Mountain Paths!
+        //   Keep both Seesaw-Boulder Iron Vault puzzles intact below while adding Coral Bluff (cols 15..71)
+        //   and Lagoon Summit (cols 80..146) high overhead with extra platforms & elemental foes!
+        String[] baseRows = {
             "............................................................................................................................................................",
             "............................................................................................................................................................",
             "............................................................................................................................................................",
@@ -219,25 +353,73 @@ public final class LevelLibrary {
             "DDDDDDDD~~~~~~~~~DDDDDD~~~~~~DDDDDDDDDDDDD~~~~~~~~~~~~DDDDDDDDDDDDDDDDDDKKKKKKDDDDDDDDDDDDDDD~~~~~~DDDDDDDDDD~~~~~~~DDD~~~~~~~DDDDDDDDDDD~~~~~~DDDDDDDDDDDDD",
             "DDDDDDDD~~~~~~~~~DDDDDD~~~~~~DDDDDDDDDDDDD~~~~~~~~~~~~DDDDDDDDDDDDDDDDDDKKKKKKDDDDDDDDDDDDDDD~~~~~~DDDDDDDDDD~~~~~~~DDD~~~~~~~DDDDDDDDDDD~~~~~~DDDDDDDDDDDDD"
         };
+        GridBuilder b = new GridBuilder(156, 20);
+        b.loadBaseRows(baseRows, 6);
+
+        // Sea-Mountain #1 — Coral Bluff (cols 15..71, arching cleanly over Seesaw #1 & Vault #1!)
+        b.ledge(15, 18, 15);
+        b.ledge(20, 23, 13);
+        b.ledge(25, 28, 11);
+        b.mountainCrag(30, 35, 9, 2);
+        b.mountainCrag(37, 49, 7, 3);
+        b.ledge(51, 55, 8);
+        b.mountainCrag(57, 66, 9, 2);
+        b.ledge(68, 71, 11);
+        b.ledge(68, 71, 13);
+        b.ledge(68, 71, 15);
+        b.putIfAir(39, 6, 'A');
+        b.putIfAir(43, 6, 'F');
+        b.putIfAir(46, 6, 'A');
+        b.putIfAir(61, 8, 'A');
+
+        // Sea-Mountain #2 — Lagoon Summit (cols 80..146, climbing from Canopy Log over Seesaw #2 & Vault #2!)
+        b.ledge(80, 83, 14);
+        b.ledge(93, 97, 10);
+        b.mountainCrag(99, 113, 7, 3);
+        b.ledge(115, 119, 8);
+        b.mountainCrag(121, 136, 9, 2);
+        b.ledge(138, 141, 11);
+        b.ledge(142, 145, 13);
+        b.ledge(144, 147, 15);
+        b.putIfAir(105, 6, 'A');
+        b.putIfAir(108, 6, 'A');
+        b.putIfAir(127, 8, 'A');
+        b.putIfAir(130, 8, 'A');
+
+        // Extra wild foes along lagoon shores & mountain ridges
+        b.putIfAir(21, 12, 'N');
+        b.putIfAir(32, 8, 'B');
+        b.putIfAir(40, 6, 'R');
+        b.putIfAir(45, 4, 'Q');
+        b.putIfAir(47, 6, 'N');
+        b.putIfAir(59, 8, 'B');
+        b.putIfAir(64, 8, 'R');
+        b.putIfAir(31, 16, 'B');
+        b.putIfAir(68, 16, 'R');
+        b.putIfAir(81, 13, 'R');
+        b.putIfAir(95, 9, 'B');
+        b.putIfAir(103, 6, 'N');
+        b.putIfAir(108, 4, 'W');
+        b.putIfAir(111, 6, 'R');
+        b.putIfAir(124, 8, 'B');
+        b.putIfAir(132, 8, 'N');
+        b.putIfAir(139, 8, 'E');
+        b.putIfAir(83, 16, 'R');
+        b.putIfAir(121, 16, 'N');
+
         return new LevelData(
             "1-3  Lilypad Lagoon",
-            "Freeze lakes & tilt platforms to roll balls into gates!",
+            "Cross the lagoon puzzles or scale Coral Bluff Peaks!",
             LevelData.Theme.LAGOON,
-            rows
+            b.toRows()
         );
     }
 
     private static LevelData driftwoodRapids() {
-        // 144 columns x 14 rows — Expanded Flight-Proof Puzzle Rapids (4 Iron-Sealed Vaults, ALL 5 Mechanics!):
-        //   Zone 1 (0..35)   : Gliding raft '>' + IRON GRATE SKYWALK ('+') Seesaw Puzzle -> Vault #1 (cols 28..33, Pole #1 'Z')
-        //                      Stand on Grate Skywalk (row 7), shoot DOWN [Frog F] to freeze water & tilt seesaw '%'!
-        //   Zone 2 (36..69)  : Raft 'M' + DOWN-DRAFT WIND ('v') + Sunflower (Grass) & Vapor Machine (Water+Fire)
-        //                      (Sunflower '^' top-left corner col 56, '@' front tile col 55) -> Vault #2!
-        //   Zone 3 (70..103) : Raft '<' + DUAL WEIGHT PLATES ('_' cols 85 & 96) — Tame bot & park w/ [W]! -> Vault #3 (cols 88..93, Pole #3 '1')
-        //   Zone 4 (104..143): Raft '>' + MULTI-STAGE ICE-DROP CHAIN ('O' on 'I' behind Grate '+') -> Vault #4 (cols 129..134, Pole #4 '4') + Cabin 'G'!
-        //         0         1         2         3         4         5         6         7         8         9        10        11        12        13        14
-        //         012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123
-        String[] rows = {
+        // 144 columns x 20 rows — Flight-Proof Rapids Vaults + High Mountain Cliffs!
+        //   Preserves Down-Draft Wind (cols 56..63) & Ice-Drop Shaft (cols 114..116) while adding
+        //   Rapids Bluff (cols 17..53) and Driftwood Crest (cols 65..140) overhead!
+        String[] baseRows = {
             "................................................................................................................................................",
             "................................................................................................................................................",
             "........................................................vvvvvvvv................................................................................",
@@ -253,393 +435,705 @@ public final class LevelLibrary {
             "DDDDDD~~~~~~DDDDDDDDDD~~~~~DDDDDDDDD~~~~~~~~DDDDDDDDDDDDDDDDDDDDDDDDDD~~~~~~~~DDDDDDDDDDDDDDDDDDDDDDDDDD~~~~~~~~DDDD~~~~~D~~~~~DDDDDDDDDDDDDDDDD",
             "DDDDDD~~~~~~DDDDDDDDDD~~~~~DDDDDDDDD~~~~~~~~DDDDDDDDDDDDDDDDDDDDDDDDDD~~~~~~~~DDDDDDDDDDDDDDDDDDDDDDDDDD~~~~~~~~DDDD~~~~~D~~~~~DDDDDDDDDDDDDDDDD"
         };
+        GridBuilder b = new GridBuilder(144, 20);
+        b.loadBaseRows(baseRows, 6);
+
+        // Mountain Path #1 — Rapids Bluff (cols 17..53, climbing from the Grate Skywalk before Wind Zone!)
+        b.ledge(17, 20, 11);
+        b.mountainCrag(22, 35, 8, 3);
+        b.ledge(37, 41, 9);
+        b.mountainCrag(43, 50, 10, 2);
+        b.ledge(51, 53, 12);
+        b.ledge(51, 53, 14);
+        b.putIfAir(27, 7, 'A');
+        b.putIfAir(29, 7, 'F');
+        b.putIfAir(31, 7, 'A');
+        b.putIfAir(48, 9, 'A');
+
+        // Mountain Path #2 — Driftwood Crest (cols 65..140, arching cleanly over Vault #3, Ice-Drop Shaft & Vault #4!)
+        b.ledge(65, 68, 15);
+        b.ledge(70, 73, 13);
+        b.ledge(75, 78, 11);
+        b.mountainCrag(80, 84, 9, 2);
+        b.mountainCrag(86, 98, 7, 3);
+        b.ledge(100, 104, 8);
+        b.mountainCrag(106, 111, 7, 2);
+        b.ledge(113, 119, 6);
+        b.mountainCrag(121, 135, 8, 3);
+        b.ledge(137, 140, 10);
+        b.ledge(137, 140, 12);
+        b.ledge(137, 140, 14);
+        b.putIfAir(91, 6, 'A');
+        b.putIfAir(94, 6, 'A');
+        b.putIfAir(127, 7, 'A');
+        b.putIfAir(130, 7, 'A');
+
+        // Extra wild foes along rapids & mountain crests
+        b.putIfAir(25, 7, 'N');
+        b.putIfAir(33, 7, 'R');
+        b.putIfAir(39, 6, 'Q');
+        b.putIfAir(46, 9, 'B');
+        b.putIfAir(46, 16, 'R');
+        b.putIfAir(50, 16, 'B');
+        b.putIfAir(71, 12, 'B');
+        b.putIfAir(82, 8, 'N');
+        b.putIfAir(89, 6, 'R');
+        b.putIfAir(94, 4, 'W');
+        b.putIfAir(96, 6, 'B');
+        b.putIfAir(108, 6, 'N');
+        b.putIfAir(116, 4, 'Q');
+        b.putIfAir(124, 7, 'R');
+        b.putIfAir(132, 7, 'B');
+        b.putIfAir(104, 16, 'R');
+        b.putIfAir(124, 16, 'N');
+
         return new LevelData(
             "1-4  Driftwood Rapids",
-            "Solve Iron-Sealed Grate, Switch, Plate & Ice-Drop Vaults!",
+            "Crack the Rapids Vaults or climb Driftwood Mountain!",
             LevelData.Theme.LAGOON,
-            rows
+            b.toRows()
         );
     }
 
     private static LevelData openAtoll() {
-        // 152 columns x 14 rows — Expanded Pure Open-Water Atoll (0 floating/moving platforms, 4 Flight-Proof Vaults!):
-        //   Cross open water channels by freezing Ice stepping stones [Frog F] or riding Strider-Bots!
-        //   Atoll 1 (16..39)  : Down-Draft Wind ('v') + Dual Steam Boilers ('@', Fox Fire -> Frog Water) -> Vault #1 ('Z')
-        //   Atoll 2 (48..77)  : Iron Grate Skywalk ('+') Seesaw-over-Lagoon Puzzle -> Vault #2 ('4')
-        //   Atoll 3 (86..115) : Sealed Ice-Drop onto Weight Plate ('O' -> '_') + Plate #2 -> Vault #3 ('1')
-        //   Atoll 4 (124..151): Timed 3-Element Combo Lock ('!', '$', '^') -> Vault #4 ('3') + Cozy Cabin ('G')
-        GridBuilder b = new GridBuilder(152, 14);
-        b.fillRect(0, 11, 151, 13, '~');
+        // 152 columns x 20 rows — Open-Water Atoll + Towering Sea-Mountain Crag Paths!
+        //   Cross straight over open water (freezing ice / riding Strider-Bots) OR climb the rocky
+        //   Sea-Mountain archways above the channels & atolls to battle extra foes!
+        GridBuilder base = new GridBuilder(152, 14);
+        base.fillRect(0, 11, 151, 13, '~');
 
         // Start Atoll (0..7)
-        b.island(0, 7, 11, 13);
-        b.put(2, 10, 'P');
-        b.put(5, 10, 'A');
-        b.put(11, 10, 'U');
+        base.island(0, 7, 11, 13);
+        base.put(2, 10, 'P');
+        base.put(5, 10, 'A');
+        base.put(11, 10, 'U');
 
         // Atoll 1 (16..39): Sunflower (Grass) + Bush-Hidden Vapor Machine (Water + Fire) -> Vault #1
-        b.island(16, 39, 11, 13);
-        b.fillRect(28, 2, 37, 5, 'v');
-        b.put(18, 10, 'A');
-        b.ironVault(30, 11, 'Z', 'A');
-        b.separatedElementalMechanisms(30, 11, true);
-        b.put(44, 10, 'U');
+        base.island(16, 39, 11, 13);
+        base.fillRect(28, 2, 37, 5, 'v');
+        base.put(18, 10, 'A');
+        base.ironVault(30, 11, 'Z', 'A');
+        base.separatedElementalMechanisms(30, 11, true);
+        base.put(44, 10, 'U');
 
-        // Atoll 2 (48..77): Grate Skywalk Seesaw-to-Ice Vault #2 (solid terrain steps, zero mossy logs!)
-        b.island(48, 59, 11, 13);
-        b.island(67, 77, 11, 13);
-        b.put(51, 10, '#');
-        b.island(52, 52, 9, 10);
-        b.fillRect(53, 8, 53, 10, 'H');
-        b.fillRect(53, 7, 67, 7, '+');
-        b.put(55, 10, 'V');
-        b.put(57, 10, 'V');
-        b.put(56, 9, '%');
-        b.put(61, 6, 'A');
-        b.put(63, 6, 'A');
-        b.ironVault(68, 11, '4', 'F');
-        b.put(81, 10, 'U');
+        // Atoll 2 (48..77): Grate Skywalk Seesaw-to-Ice Vault #2
+        base.island(48, 59, 11, 13);
+        base.island(67, 77, 11, 13);
+        base.put(51, 10, '#');
+        base.island(52, 52, 9, 10);
+        base.fillRect(53, 8, 53, 10, 'H');
+        base.fillRect(53, 7, 67, 7, '+');
+        base.put(55, 10, 'V');
+        base.put(57, 10, 'V');
+        base.put(56, 9, '%');
+        base.put(61, 6, 'A');
+        base.put(63, 6, 'A');
+        base.ironVault(68, 11, '4', 'F');
+        base.put(81, 10, 'U');
 
         // Atoll 3 (86..115): Sealed Ice-Drop onto Weight Plate #1 + Plate #2 -> Vault #3
-        b.island(86, 115, 11, 13);
-        b.put(88, 10, '#');
-        b.island(89, 89, 8, 10);
-        b.island(90, 90, 7, 10);
-        b.iceDropShaft(92, 6, true, 11);
-        b.put(92, 10, '_'); // Dropped boulder lands right on Plate #1 and holds it down!
-        b.put(98, 10, '_'); // Hero stands on Plate #2!
-        b.ironVault(102, 11, '1', 'F');
-        b.put(119, 10, 'U');
+        base.island(86, 115, 11, 13);
+        base.put(88, 10, '#');
+        base.island(89, 89, 8, 10);
+        base.island(90, 90, 7, 10);
+        base.iceDropShaft(92, 6, true, 11);
+        base.put(92, 10, '_');
+        base.put(98, 10, '_');
+        base.ironVault(102, 11, '1', 'F');
+        base.put(119, 10, 'U');
 
-        // Atoll 4 (125..151): Sunflower (Grass) + Bush-Hidden Vapor Machine (Water + Fire) -> Vault #4 + Cabin
-        b.island(125, 151, 11, 13);
-        b.put(126, 10, 'T');
-        b.ironVault(137, 11, '3', 'F');
-        b.separatedElementalMechanisms(137, 11, true);
-        b.put(145, 10, 'A');
-        b.put(147, 10, 'G');
+        // Atoll 4 (125..151): Sunflower + Vapor Machine -> Vault #4 + Cabin
+        base.island(125, 151, 11, 13);
+        base.put(126, 10, 'T');
+        base.ironVault(137, 11, '3', 'F');
+        base.separatedElementalMechanisms(137, 11, true);
+        base.put(145, 10, 'A');
+        base.put(147, 10, 'G');
+
+        GridBuilder b = new GridBuilder(152, 20);
+        b.loadBaseRows(base.toRows(), 6);
+
+        // Sea-Mountain #1 — Coral Arch over the first channel (cols 4..25, clear of Wind Zone!)
+        b.ledge(4, 6, 15);
+        b.mountainCrag(8, 16, 12, 2);
+        b.ledge(18, 24, 12);
+        b.ledge(22, 25, 14);
+        b.putIfAir(12, 11, 'A');
+
+        // Sea-Mountain #2 — Atoll Peak over Vault #2 (cols 54..88)
+        b.ledge(54, 57, 11);
+        b.mountainCrag(59, 74, 8, 3);
+        b.ledge(76, 81, 9);
+        b.mountainCrag(83, 88, 11, 2);
+        b.putIfAir(64, 7, 'A');
+        b.putIfAir(66, 7, 'F');
+        b.putIfAir(68, 7, 'A');
+
+        // Sea-Mountain #3 — Horizon Ridge over Vault #3 & Vault #4 (cols 96..147)
+        b.ledge(96, 99, 15);
+        b.ledge(98, 101, 13);
+        b.ledge(100, 103, 11);
+        b.mountainCrag(105, 118, 8, 3);
+        b.ledge(120, 124, 8);
+        b.mountainCrag(126, 142, 7, 3);
+        b.ledge(144, 147, 10);
+        b.ledge(144, 147, 12);
+        b.ledge(144, 147, 14);
+        b.putIfAir(111, 7, 'A');
+        b.putIfAir(132, 6, 'A');
+        b.putIfAir(135, 6, 'A');
+
+        // Extra wild foes along atolls & sea-mountains
+        b.putIfAir(10, 11, 'N');
+        b.putIfAir(15, 11, 'B');
+        b.putIfAir(21, 16, 'R');
+        b.putIfAir(43, 12, 'Q');
+        b.putIfAir(50, 16, 'B');
+        b.putIfAir(62, 7, 'B');
+        b.putIfAir(66, 5, 'W');
+        b.putIfAir(70, 7, 'R');
+        b.putIfAir(76, 16, 'R');
+        b.putIfAir(85, 10, 'N');
+        b.putIfAir(108, 7, 'R');
+        b.putIfAir(112, 16, 'B');
+        b.putIfAir(115, 7, 'N');
+        b.putIfAir(122, 5, 'E');
+        b.putIfAir(129, 16, 'N');
+        b.putIfAir(130, 6, 'B');
+        b.putIfAir(134, 4, 'W');
+        b.putIfAir(138, 6, 'R');
 
         return new LevelData(
             "1-5  Open Atoll",
-            "Cross pure open water & crack 4 Atoll Vaults!",
+            "Cross open water or scale towering Sea-Mountains!",
             LevelData.Theme.LAGOON,
             b.toRows()
         );
     }
 
     private static LevelData skywardShoals() {
-        // 152 columns x 14 rows — 100% open water base (rows 11..13) + 10 moving platforms +
-        // 4 HIGH floating-island Flight-Proof Puzzle Vaults (ALL 4 Light Poles at row 6 <= 7)!
-        GridBuilder b = new GridBuilder(152, 14);
-        b.fillRect(0, 11, 151, 13, '~');
+        // 152 columns x 20 rows — High Floating Islets + Upper Sky-Mountain Paths!
+        GridBuilder base = new GridBuilder(152, 14);
+        base.fillRect(0, 11, 151, 13, '~');
 
         // Start floating islet (0..5)
-        b.island(0, 5, 9, 10);
-        b.put(2, 8, 'P');
-        b.put(4, 8, 'A');
-        b.put(8, 9, '>');
-        b.put(12, 8, 'M');
-        b.put(10, 10, 'U');
+        base.island(0, 5, 9, 10);
+        base.put(2, 8, 'P');
+        base.put(4, 8, 'A');
+        base.put(8, 9, '>');
+        base.put(12, 8, 'M');
+        base.put(10, 10, 'U');
 
-        // High Island 1 (16..37, row 7): Down-Draft Wind + Sunflower & Vapor Machine -> Vault #1 ('1' at row 6!)
-        b.island(16, 37, 7, 8);
-        b.fillRect(28, 0, 35, 1, 'v');
-        b.put(18, 6, 'T');
-        b.ironVault(29, 7, '1', 'A');
-        b.separatedElementalMechanisms(29, 7, false);
+        // High Island 1 (16..37, row 7): Down-Draft Wind + Sunflower & Vapor Machine -> Vault #1
+        base.island(16, 37, 7, 8);
+        base.fillRect(28, 0, 35, 1, 'v');
+        base.put(18, 6, 'T');
+        base.ironVault(29, 7, '1', 'A');
+        base.separatedElementalMechanisms(29, 7, false);
 
-        b.put(41, 8, '>');
-        b.put(46, 8, 'M');
-        b.put(43, 10, 'U');
+        base.put(41, 8, '>');
+        base.put(46, 8, 'M');
+        base.put(43, 10, 'U');
 
-        // High Island 2 (50..73, row 7): Iron Grate Skywalk Seesaw over Sky Basin -> Vault #2 ('2' at row 6!)
-        b.island(50, 58, 7, 8);
-        b.fillRect(59, 7, 64, 7, '~');
-        b.fillRect(59, 8, 64, 8, 'D');
-        b.island(65, 73, 7, 8);
-        b.fillRect(51, 5, 52, 5, '=');
-        b.fillRect(53, 4, 53, 6, 'H');
-        b.fillRect(53, 3, 65, 3, '+');
-        b.put(55, 6, 'V');
-        b.put(57, 6, 'V');
-        b.put(56, 5, '%');
-        b.put(60, 2, 'A');
-        b.ironVault(66, 7, '2', 'F');
+        // High Island 2 (50..73, row 7): Iron Grate Skywalk Seesaw -> Vault #2
+        base.island(50, 58, 7, 8);
+        base.fillRect(59, 7, 64, 7, '~');
+        base.fillRect(59, 8, 64, 8, 'D');
+        base.island(65, 73, 7, 8);
+        base.fillRect(51, 5, 52, 5, '=');
+        base.fillRect(53, 4, 53, 6, 'H');
+        base.fillRect(53, 3, 65, 3, '+');
+        base.put(55, 6, 'V');
+        base.put(57, 6, 'V');
+        base.put(56, 5, '%');
+        base.put(60, 2, 'A');
+        base.ironVault(66, 7, '2', 'F');
 
-        b.put(77, 8, '<');
-        b.put(81, 7, 'M');
-        b.put(79, 10, 'U');
+        base.put(77, 8, '<');
+        base.put(81, 7, 'M');
+        base.put(79, 10, 'U');
 
-        // High Island 3 (85..110, row 7): Twin Ally Weight Plates ('_') -> Vault #3 ('Y' at row 6!)
-        b.island(85, 110, 7, 8);
-        b.put(86, 6, 'T');
-        b.put(88, 6, 'B');
-        b.put(92, 6, '_');
-        b.put(93, 5, '=');
-        b.ironVault(95, 7, 'Y', 'F');
-        b.put(102, 5, '=');
-        b.put(103, 6, '_');
-        b.put(107, 6, 'R');
+        // High Island 3 (85..110, row 7): Twin Ally Weight Plates -> Vault #3
+        base.island(85, 110, 7, 8);
+        base.put(86, 6, 'T');
+        base.put(88, 6, 'B');
+        base.put(92, 6, '_');
+        base.put(93, 5, '=');
+        base.ironVault(95, 7, 'Y', 'F');
+        base.put(102, 5, '=');
+        base.put(103, 6, '_');
+        base.put(107, 6, 'R');
 
-        b.put(114, 7, '<');
-        b.put(117, 7, '>');
-        b.put(115, 10, 'U');
+        base.put(114, 7, '<');
+        base.put(117, 7, '>');
+        base.put(115, 10, 'U');
 
-        // High Island 4 (120..141, row 7): Sunflower & Vapor Machine -> Vault #4 ('3' at row 6!)
-        b.island(120, 141, 7, 8);
-        b.ironVault(132, 7, '3', 'F');
-        b.separatedElementalMechanisms(132, 7, false);
+        // High Island 4 (120..141, row 7): Sunflower & Vapor Machine -> Vault #4
+        base.island(120, 141, 7, 8);
+        base.ironVault(132, 7, '3', 'F');
+        base.separatedElementalMechanisms(132, 7, false);
 
         // Final moving platform & High Cabin Islet (145..151, row 7)
-        b.put(143, 7, '>');
-        b.island(145, 151, 7, 8);
-        b.put(146, 6, 'A');
-        b.put(148, 6, 'G');
+        base.put(143, 7, '>');
+        base.island(145, 151, 7, 8);
+        base.put(146, 6, 'A');
+        base.put(148, 6, 'G');
+
+        GridBuilder b = new GridBuilder(152, 20);
+        b.loadBaseRows(base.toRows(), 6);
+
+        // Upper perch on Island 1 left (cleanly left of Wind Zone!)
+        b.ledge(17, 23, 10);
+        b.putIfAir(18, 9, 'A');
+        b.putIfAir(22, 9, 'A');
+
+        // Sky-Mountain #1 — Shoal Crest (cols 39..84, soaring cleanly above Island 2's Grate Skywalk!)
+        b.ledge(39, 43, 11);
+        b.ledge(45, 49, 8);
+        b.ledge(48, 50, 6);
+        b.mountainCrag(52, 72, 4, 3);
+        b.ledge(74, 77, 6);
+        b.ledge(78, 81, 8);
+        b.ledge(81, 84, 10);
+        b.putIfAir(58, 3, 'A');
+        b.putIfAir(61, 3, 'F');
+        b.putIfAir(65, 3, 'A');
+
+        // Sky-Mountain #2 — Cloudbreak Ridge (cols 86..148, arching high over Vault #3 & Vault #4!)
+        b.ledge(86, 89, 10);
+        b.ledge(89, 92, 8);
+        b.mountainCrag(94, 108, 5, 3);
+        b.ledge(110, 114, 6);
+        b.putIfAir(117, 6, '>');
+        b.mountainCrag(122, 138, 5, 3);
+        b.ledge(140, 143, 7);
+        b.ledge(143, 146, 9);
+        b.ledge(145, 148, 11);
+        b.putIfAir(100, 4, 'A');
+        b.putIfAir(128, 4, 'A');
+        b.putIfAir(131, 4, 'A');
+
+        // Extra wild foes along sea-islets & upper sky-mountains
+        b.putIfAir(20, 9, 'B');
+        b.putIfAir(22, 12, 'R');
+        b.putIfAir(52, 12, 'R');
+        b.putIfAir(55, 3, 'R');
+        b.putIfAir(62, 3, 'N');
+        b.putIfAir(67, 2, 'W');
+        b.putIfAir(70, 3, 'B');
+        b.putIfAir(79, 5, 'Q');
+        b.putIfAir(97, 4, 'N');
+        b.putIfAir(104, 4, 'R');
+        b.putIfAir(112, 3, 'E');
+        b.putIfAir(125, 4, 'B');
+        b.putIfAir(130, 2, 'W');
+        b.putIfAir(134, 4, 'N');
+        b.putIfAir(123, 12, 'B');
+        b.putIfAir(128, 12, 'R');
 
         return new LevelData(
             "1-6  Skyward Shoals",
-            "Glide to 4 high sea-islets & unlock Sky Vaults!",
+            "Glide across shoals or climb the Cloudbreak Peaks!",
             LevelData.Theme.LAGOON,
             b.toRows()
         );
     }
 
     private static LevelData skyIslands() {
-        // 156 columns x 14 rows — Expanded Floating Sky Islands with 4 Flight-Proof Sky Ruin Vaults!
-        //   Island 2 (14..45)  : Brick Wall + Sealed Ice-Drop onto Weight Plate ('O' -> '_') -> Vault #1 ('3')
-        //   Island 3 (49..81)  : Down-Draft Wind ('v') + Steam Boiler ('@') & Brazier/Cryo -> Vault #2 ('2')
-        //   Island 4 (85..119) : Iron Grate Skywalk ('+') Seesaw-over-Sky-Basin -> Vault #3 ('Y')
-        //   Island 5 (123..155): Magma Dam + Dual Ally Weight Plates ('_') -> Vault #4 ('1') + Cabin ('G')
-        GridBuilder b = new GridBuilder(156, 14);
+        // 156 columns x 20 rows — Floating Sky Islands + High Sky-Mountain Crags!
+        GridBuilder base = new GridBuilder(156, 14);
 
         // Island 1 (0..11, row 10)
-        b.island(0, 11, 10, 11);
-        b.put(2, 9, 'P');
-        b.put(5, 9, 'A');
-        b.fillRect(7, 8, 9, 8, '=');
-        b.put(8, 7, 'T');
+        base.island(0, 11, 10, 11);
+        base.put(2, 9, 'P');
+        base.put(5, 9, 'A');
+        base.fillRect(7, 8, 9, 8, '=');
+        base.put(8, 7, 'T');
 
-        // Island 2 (14..45, row 10): Roofed Brick Wall + Ice-Drop onto Sealed Plate #1 + Plate #2 -> Vault #1
-        b.island(14, 45, 10, 11);
-        b.put(15, 9, 'B');
-        b.fillRect(17, 7, 19, 7, 'S');
-        b.fillRect(18, 8, 18, 9, 'S');
-        b.fillRect(22, 8, 23, 8, '=');
-        b.fillRect(22, 6, 23, 6, '=');
-        b.iceDropShaft(25, 5, true, 10);
-        b.put(25, 9, '_'); // Dropped boulder weights Plate #1!
-        b.put(31, 9, '_'); // Hero stands on Plate #2!
-        b.ironVault(35, 10, '3', 'F');
+        // Island 2 (14..45, row 10): Roofed Brick Wall + Ice-Drop onto Plate #1 + Plate #2 -> Vault #1
+        base.island(14, 45, 10, 11);
+        base.put(15, 9, 'B');
+        base.fillRect(17, 7, 19, 7, 'S');
+        base.fillRect(18, 8, 18, 9, 'S');
+        base.fillRect(22, 8, 23, 8, '=');
+        base.fillRect(22, 6, 23, 6, '=');
+        base.iceDropShaft(25, 5, true, 10);
+        base.put(25, 9, '_');
+        base.put(31, 9, '_');
+        base.ironVault(35, 10, '3', 'F');
 
-        b.fillRect(46, 9, 48, 9, '=');
+        base.fillRect(46, 9, 48, 9, '=');
 
         // Island 3 (49..81, row 9): Down-Draft Wind + Sunflower & Vapor Machine -> Vault #2
-        b.island(49, 81, 9, 10);
-        b.fillRect(67, 1, 76, 3, 'v');
-        b.put(51, 8, 'A');
-        b.ironVault(69, 9, '2', 'A');
-        b.separatedElementalMechanisms(69, 9, false);
+        base.island(49, 81, 9, 10);
+        base.fillRect(67, 1, 76, 3, 'v');
+        base.put(51, 8, 'A');
+        base.ironVault(69, 9, '2', 'A');
+        base.separatedElementalMechanisms(69, 9, false);
 
-        b.fillRect(82, 9, 84, 9, '=');
+        base.fillRect(82, 9, 84, 9, '=');
 
-        // Island 4 (85..119, row 10): Iron Grate Skywalk Seesaw over Sky Water Basin -> Vault #3
-        b.island(85, 96, 10, 11);
-        b.fillRect(97, 10, 102, 10, '~');
-        b.fillRect(97, 11, 102, 11, 'D');
-        b.island(103, 119, 10, 11);
-        b.fillRect(88, 8, 89, 8, '=');
-        b.fillRect(90, 7, 90, 9, 'H');
-        b.fillRect(90, 6, 104, 6, '+');
-        b.put(92, 9, 'V');
-        b.put(94, 9, 'V');
-        b.put(93, 8, '%');
-        b.put(98, 5, 'A');
-        b.ironVault(105, 10, 'Y', 'F');
+        // Island 4 (85..119, row 10): Iron Grate Skywalk Seesaw -> Vault #3
+        base.island(85, 96, 10, 11);
+        base.fillRect(97, 10, 102, 10, '~');
+        base.fillRect(97, 11, 102, 11, 'D');
+        base.island(103, 119, 10, 11);
+        base.fillRect(88, 8, 89, 8, '=');
+        base.fillRect(90, 7, 90, 9, 'H');
+        base.fillRect(90, 6, 104, 6, '+');
+        base.put(92, 9, 'V');
+        base.put(94, 9, 'V');
+        base.put(93, 8, '%');
+        base.put(98, 5, 'A');
+        base.ironVault(105, 10, 'Y', 'F');
 
-        b.fillRect(120, 10, 122, 10, '=');
+        base.fillRect(120, 10, 122, 10, '=');
 
         // Island 5 (123..155, row 10): Magma Dam + Dual Ally Weight Plates -> Vault #4 + Cabin
-        b.island(123, 155, 10, 11);
-        b.fillRect(125, 10, 127, 11, 'K');
-        b.put(129, 9, 'T');
-        b.put(130, 9, 'B');
-        b.put(134, 9, '_');
-        b.put(135, 8, '=');
-        b.ironVault(137, 10, '1', 'F');
-        b.put(144, 8, '=');
-        b.put(145, 9, '_');
-        b.put(148, 9, 'R');
-        b.put(151, 9, 'G');
+        base.island(123, 155, 10, 11);
+        base.fillRect(125, 10, 127, 11, 'K');
+        base.put(129, 9, 'T');
+        base.put(130, 9, 'B');
+        base.put(134, 9, '_');
+        base.put(135, 8, '=');
+        base.ironVault(137, 10, '1', 'F');
+        base.put(144, 8, '=');
+        base.put(145, 9, '_');
+        base.put(148, 9, 'R');
+        base.put(151, 9, 'G');
+
+        GridBuilder b = new GridBuilder(156, 20);
+        b.loadBaseRows(base.toRows(), 6);
+
+        // Sky-Mountain #1 — Ruin Crag (cols 28..65, cleanly right of Ice-Drop Shaft & left of Wind Zone!)
+        b.ledge(28, 31, 13);
+        b.ledge(29, 32, 11);
+        b.mountainCrag(33, 45, 8, 3);
+        b.ledge(47, 50, 9);
+        b.mountainCrag(52, 63, 7, 3);
+        b.ledge(63, 65, 10);
+        b.ledge(63, 65, 12);
+        b.putIfAir(38, 7, 'A');
+        b.putIfAir(57, 6, 'F');
+        b.putIfAir(59, 6, 'A');
+
+        // Sky-Mountain #2 — Nimbus Peak (cols 80..152, soaring over Grate Skywalk, Magma Dam & Vault #4!)
+        b.ledge(80, 83, 13);
+        b.ledge(84, 87, 11);
+        b.ledge(88, 91, 9);
+        b.mountainCrag(93, 109, 6, 3);
+        b.ledge(111, 116, 7);
+        b.mountainCrag(118, 143, 6, 3);
+        b.ledge(145, 148, 9);
+        b.ledge(147, 150, 11);
+        b.ledge(149, 152, 13);
+        b.putIfAir(99, 5, 'A');
+        b.putIfAir(124, 5, 'A');
+        b.putIfAir(135, 5, 'A');
+
+        // Extra wild foes along lower sky ruins & mountain peaks
+        b.putIfAir(36, 7, 'R');
+        b.putIfAir(42, 7, 'N');
+        b.putIfAir(48, 6, 'Q');
+        b.putIfAir(55, 6, 'B');
+        b.putIfAir(61, 6, 'R');
+        b.putIfAir(54, 14, 'B');
+        b.putIfAir(60, 14, 'N');
+        b.putIfAir(96, 5, 'N');
+        b.putIfAir(102, 3, 'W');
+        b.putIfAir(106, 5, 'R');
+        b.putIfAir(121, 5, 'B');
+        b.putIfAir(129, 5, 'N');
+        b.putIfAir(134, 3, 'E');
+        b.putIfAir(139, 5, 'R');
+        b.putIfAir(87, 15, 'R');
+        b.putIfAir(114, 15, 'B');
 
         return new LevelData(
             "1-7  Sky Islands",
-            "Leap sky ruins & unlock 4 flight-proof Sky Vaults!",
+            "Leap sky ruins or scale the high Nimbus Mountains!",
             LevelData.Theme.SKY_ISLANDS,
             b.toRows()
         );
     }
 
     private static LevelData windwardIsles() {
-        // 156 columns x 14 rows — Expanded Windward Isles (8 moving platforms + 4 Flight-Proof Sky Vaults!):
-        //   Islet 1 (18..43)  : Down-Draft Wind ('v') + Timed 3-Element Combo ('!', '$', '^') -> Vault #1 ('1')
-        //   Islet 2 (56..81)  : Dual Steam Boilers ('@') + Sprout ('^') -> Vault #2 ('Y')
-        //   Islet 3 (94..123) : Multi-Stage Sky Ice-Drop Chain ('O' behind Grate '+' + Brick + Basin) -> Vault #3 ('2')
-        //   Islet 4 (133..155): Dual Ally Weight Plates ('_') -> Vault #4 ('3') + Cabin ('G')
-        GridBuilder b = new GridBuilder(156, 14);
+        // 156 columns x 20 rows — Windward Isles + High Mountain Ridges!
+        GridBuilder base = new GridBuilder(156, 14);
 
         // Start islet (0..6, row 10)
-        b.island(0, 6, 10, 11);
-        b.put(2, 9, 'P');
-        b.put(4, 9, 'A');
-        b.put(10, 10, '>');
-        b.put(15, 9, 'M');
+        base.island(0, 6, 10, 11);
+        base.put(2, 9, 'P');
+        base.put(4, 9, 'A');
+        base.put(10, 10, '>');
+        base.put(15, 9, 'M');
 
         // Islet 1 (18..43, row 9): Down-Draft Wind + Sunflower & Vapor Machine -> Vault #1
-        b.island(18, 43, 9, 10);
-        b.fillRect(32, 1, 41, 3, 'v');
-        b.ironVault(34, 9, '1', 'A');
-        b.separatedElementalMechanisms(34, 9, false);
+        base.island(18, 43, 9, 10);
+        base.fillRect(32, 1, 41, 3, 'v');
+        base.ironVault(34, 9, '1', 'A');
+        base.separatedElementalMechanisms(34, 9, false);
 
-        b.put(47, 9, '<');
-        b.put(52, 8, 'M');
+        base.put(47, 9, '<');
+        base.put(52, 8, 'M');
 
         // Islet 2 (56..81, row 8): Sunflower & Vapor Machine -> Vault #2
-        b.island(56, 81, 8, 9);
-        b.put(57, 7, 'T');
-        b.ironVault(72, 8, 'Y', 'F');
-        b.separatedElementalMechanisms(72, 8, false);
+        base.island(56, 81, 8, 9);
+        base.put(57, 7, 'T');
+        base.ironVault(72, 8, 'Y', 'F');
+        base.separatedElementalMechanisms(72, 8, false);
 
-        b.put(85, 8, '>');
-        b.put(90, 9, 'M');
+        base.put(85, 8, '>');
+        base.put(90, 9, 'M');
 
         // Islet 3 (94..123, row 10): Multi-Stage Ice-Drop Chain -> Vault #3
-        b.island(94, 99, 10, 11);
-        b.fillRect(100, 10, 103, 10, '~');
-        b.fillRect(100, 11, 103, 11, 'D');
-        b.island(104, 104, 10, 11);
-        b.put(104, 9, 'S'); // Stone brick blocker to break before dropping boulder!
-        b.fillRect(105, 10, 108, 10, '~');
-        b.fillRect(105, 11, 108, 11, 'D');
-        b.island(109, 123, 10, 11);
-        b.fillRect(95, 8, 96, 8, '=');
-        b.fillRect(95, 6, 96, 6, '=');
-        b.iceDropShaft(98, 5, false, 10);
-        b.ironVault(111, 10, '2', 'F');
+        base.island(94, 99, 10, 11);
+        base.fillRect(100, 10, 103, 10, '~');
+        base.fillRect(100, 11, 103, 11, 'D');
+        base.island(104, 104, 10, 11);
+        base.put(104, 9, 'S');
+        base.fillRect(105, 10, 108, 10, '~');
+        base.fillRect(105, 11, 108, 11, 'D');
+        base.island(109, 123, 10, 11);
+        base.fillRect(95, 8, 96, 8, '=');
+        base.fillRect(95, 6, 96, 6, '=');
+        base.iceDropShaft(98, 5, false, 10);
+        base.ironVault(111, 10, '2', 'F');
 
-        b.put(126, 9, '<');
-        b.put(130, 9, '>');
+        base.put(126, 9, '<');
+        base.put(130, 9, '>');
 
         // Islet 4 (133..155, row 9): Ally Weight Plates -> Vault #4 + Cabin
-        b.island(133, 155, 9, 10);
-        b.put(135, 8, 'B');
-        b.put(138, 8, '_');
-        b.put(139, 7, '=');
-        b.ironVault(141, 9, '3', 'F');
-        b.put(148, 7, '=');
-        b.put(149, 8, '_');
-        b.put(152, 8, 'G');
+        base.island(133, 155, 9, 10);
+        base.put(135, 8, 'B');
+        base.put(138, 8, '_');
+        base.put(139, 7, '=');
+        base.ironVault(141, 9, '3', 'F');
+        base.put(148, 7, '=');
+        base.put(149, 8, '_');
+        base.put(152, 8, 'G');
+
+        GridBuilder b = new GridBuilder(156, 20);
+        b.loadBaseRows(base.toRows(), 6);
+
+        // Elevated perch on Islet 1 left (cleanly left of Wind Zone!)
+        b.ledge(19, 26, 12);
+        b.putIfAir(24, 11, 'A');
+
+        // Windward Mountain #1 — Gale Crest (cols 44..95, cleanly above Islet 2 & Vault #2!)
+        b.ledge(44, 47, 12);
+        b.ledge(49, 52, 10);
+        b.ledge(54, 57, 8);
+        b.mountainCrag(59, 78, 5, 3);
+        b.ledge(80, 84, 7);
+        b.mountainCrag(86, 93, 8, 2);
+        b.ledge(93, 95, 11);
+        b.ledge(93, 95, 13);
+        b.putIfAir(65, 4, 'A');
+        b.putIfAir(69, 4, 'F');
+        b.putIfAir(71, 4, 'A');
+
+        // Windward Mountain #2 — Zephyr Summit (cols 102..153, cleanly right of Ice-Drop Shaft!)
+        b.ledge(102, 105, 13);
+        b.ledge(106, 109, 11);
+        b.ledge(110, 113, 9);
+        b.mountainCrag(115, 131, 6, 3);
+        b.ledge(133, 136, 7);
+        b.mountainCrag(138, 148, 6, 3);
+        b.ledge(149, 152, 9);
+        b.ledge(150, 153, 11);
+        b.ledge(150, 153, 13);
+        b.putIfAir(122, 5, 'A');
+        b.putIfAir(143, 5, 'A');
+
+        // Extra wild foes along lower islets & windward mountains
+        b.putIfAir(22, 11, 'B');
+        b.putIfAir(21, 14, 'R');
+        b.putIfAir(62, 4, 'N');
+        b.putIfAir(68, 2, 'W');
+        b.putIfAir(74, 4, 'R');
+        b.putIfAir(82, 4, 'Q');
+        b.putIfAir(89, 7, 'B');
+        b.putIfAir(61, 13, 'N');
+        b.putIfAir(66, 13, 'R');
+        b.putIfAir(118, 5, 'R');
+        b.putIfAir(126, 5, 'B');
+        b.putIfAir(134, 4, 'E');
+        b.putIfAir(141, 5, 'N');
+        b.putIfAir(145, 3, 'W');
+        b.putIfAir(119, 15, 'R');
+        b.putIfAir(121, 15, 'B');
 
         return new LevelData(
             "1-8  Windward Isles",
-            "Time gliding platforms & crack 4 Windward Vaults!",
+            "Time gliding platforms or conquer Zephyr Peaks!",
             LevelData.Theme.SKY_ISLANDS,
             b.toRows()
         );
     }
 
     private static LevelData starlitStratosphere() {
-        // 140 columns x 22 rows — Expanded High-Altitude Vertical Ascent (4 Altitude-Tiered Flight-Proof Vaults!):
-        //   Climbs 14 tiles skyward (row 19 -> 17 -> 13 -> 9 -> 5) into the starry stratosphere!
-        //   Tier 1 (14..38, row 17) : Steam Boiler '@' + Fire '!' + Cryo '$' -> Vault #1 ('1')
-        //   Tier 2 (48..75, row 13) : Sealed Ice-Drop onto Weight Plate ('O' -> '_') + Plate #2 -> Vault #2 ('2')
-        //   Tier 3 (86..111, row 9) : Down-Draft Wind ('v') + 4-Switch Elemental Mastery ('!', '$', '^', '@') -> Vault #3 ('3')
-        //   Tier 4 (118..139, row 5): Starlit Summit Ally Weight Plates ('_') -> Vault #4 ('Y') + Summit Cabin ('G')
-        GridBuilder b = new GridBuilder(140, 22);
+        // 140 columns x 26 rows — Expanded High-Altitude Vertical Ascent + Parallel Starry Mountain Paths!
+        //   Climbs skyward across 4 vault tiers with branching high-crag mountain routes over EVERY tier!
+        GridBuilder base = new GridBuilder(140, 22);
 
         // Start Sky Ledge (0..6, row 19)
-        b.island(0, 6, 19, 20);
-        b.put(2, 18, 'P');
-        b.put(4, 18, 'A');
-        b.put(10, 18, '>');
+        base.island(0, 6, 19, 20);
+        base.put(2, 18, 'P');
+        base.put(4, 18, 'A');
+        base.put(10, 18, '>');
 
         // Tier 1 (14..38, row 17): Sunflower & Vapor Machine -> Vault #1
-        b.island(14, 38, 17, 18);
-        b.put(16, 16, 'T');
-        b.ironVault(30, 17, '1', 'F');
-        b.separatedElementalMechanisms(30, 17, false);
+        base.island(14, 38, 17, 18);
+        base.put(16, 16, 'T');
+        base.ironVault(30, 17, '1', 'F');
+        base.separatedElementalMechanisms(30, 17, false);
 
-        b.put(41, 16, '>');
-        b.put(44, 14, '<');
+        base.put(41, 16, '>');
+        base.put(44, 14, '<');
 
         // Tier 2 (48..75, row 13): Cloud-Deck Grate Ice-Drop onto Plate #1 + Plate #2 -> Vault #2
-        b.island(48, 75, 13, 14);
-        b.fillRect(50, 11, 51, 11, '=');
-        b.fillRect(50, 9, 51, 9, '=');
-        b.iceDropShaft(53, 8, true, 13);
-        b.put(53, 12, '_');
-        b.put(59, 12, '_');
-        b.ironVault(63, 13, '2', 'F');
+        base.island(48, 75, 13, 14);
+        base.fillRect(50, 11, 51, 11, '=');
+        base.fillRect(50, 9, 51, 9, '=');
+        base.iceDropShaft(53, 8, true, 13);
+        base.put(53, 12, '_');
+        base.put(59, 12, '_');
+        base.ironVault(63, 13, '2', 'F');
 
-        b.put(78, 12, 'M');
-        b.put(82, 10, '<');
+        base.put(78, 12, 'M');
+        base.put(82, 10, '<');
 
         // Tier 3 (86..111, row 9): Aurora Down-Draft Wind + Sunflower & Vapor Machine -> Vault #3
-        b.island(86, 111, 9, 10);
-        b.fillRect(99, 1, 108, 3, 'v');
-        b.ironVault(101, 9, '3', 'F');
-        b.separatedElementalMechanisms(101, 9, false);
+        base.island(86, 111, 9, 10);
+        base.fillRect(99, 1, 108, 3, 'v');
+        base.ironVault(101, 9, '3', 'F');
+        base.separatedElementalMechanisms(101, 9, false);
 
-        b.put(114, 8, '>');
-        b.put(116, 6, '<');
+        base.put(114, 8, '>');
+        base.put(116, 6, '<');
 
         // Tier 4 (118..139, row 5): Starlit Summit Ally Weight Plates -> Vault #4 + Summit Cabin!
-        b.island(118, 139, 5, 6);
-        b.put(119, 4, 'T');
-        b.put(120, 4, 'B');
-        b.put(123, 4, '_');
-        b.put(124, 3, '=');
-        b.ironVault(126, 5, 'Y', 'F');
-        b.put(133, 3, '=');
-        b.put(134, 4, '_');
-        b.put(136, 4, 'G');
+        base.island(118, 139, 5, 6);
+        base.put(119, 4, 'T');
+        base.put(120, 4, 'B');
+        base.put(123, 4, '_');
+        base.put(124, 3, '=');
+        base.ironVault(126, 5, 'Y', 'F');
+        base.put(133, 3, '=');
+        base.put(134, 4, '_');
+        base.put(136, 4, 'G');
+
+        GridBuilder b = new GridBuilder(140, 26);
+        b.loadBaseRows(base.toRows(), 4);
+
+        // Starlit Crag #1 (cols 15..45, parallel mountain route above Tier 1 -> links straight to Tier 2!)
+        b.ledge(15, 18, 18);
+        b.ledge(20, 23, 16);
+        b.mountainCrag(25, 38, 13, 3);
+        b.ledge(40, 45, 14);
+        b.putIfAir(31, 12, 'A');
+        b.putIfAir(33, 12, 'A');
+
+        // Starlit Crag #2 (cols 56..84, parallel mountain route above Tier 2 -> links right onto Tier 3!)
+        b.ledge(56, 59, 14);
+        b.ledge(58, 61, 12);
+        b.mountainCrag(62, 75, 9, 3);
+        b.ledge(77, 83, 10);
+        b.putIfAir(68, 8, 'A');
+        b.putIfAir(71, 8, 'A');
+
+        // Starlit Crag #3 (Tier 3 West Cliff left of Wind Zone + High Summit Overlook Arch above Tier 4!)
+        b.ledge(87, 90, 10);
+        b.mountainCrag(91, 97, 8, 2);
+        b.ledge(118, 120, 6);
+        b.ledge(120, 122, 4);
+        b.ledge(124, 134, 3);
+        b.putIfAir(126, 2, 'A');
+        b.putIfAir(129, 2, 'F');
+        b.putIfAir(132, 2, 'A');
+
+        // Extra wild foes across all 4 tiers & starry mountain crags
+        b.putIfAir(21, 20, 'B');
+        b.putIfAir(25, 20, 'N');
+        b.putIfAir(28, 12, 'R');
+        b.putIfAir(35, 12, 'N');
+        b.putIfAir(42, 11, 'Q');
+        b.putIfAir(57, 16, 'B');
+        b.putIfAir(72, 16, 'R');
+        b.putIfAir(65, 8, 'R');
+        b.putIfAir(70, 6, 'W');
+        b.putIfAir(73, 8, 'N');
+        b.putIfAir(80, 9, 'B');
+        b.putIfAir(90, 12, 'B');
+        b.putIfAir(94, 7, 'R');
+        b.putIfAir(95, 5, 'E');
+        b.putIfAir(129, 1, 'W');
+        b.putIfAir(132, 8, 'R');
 
         return new LevelData(
             "1-9  Starlit Summit",
-            "Ascend 4 starry vault tiers to reach the Boss!",
+            "Ascend 4 starry tiers & mountain crags to the Boss!",
             LevelData.Theme.HIGH_SKY,
             b.toRows()
         );
     }
 
     private static LevelData clockworkCitadel() {
-        // 34 columns x 14 rows — World-1 Boss Arena: The Clockwork Queen!
-        //   Approach (cols 0..6): Spawn 'P', Acorns & Taming Crystal 'T'
-        //   Grand Arena (cols 7..25): Elevated mossy perches (row 9 & row 7), side bushes 'V',
-        //     and the Clockwork Queen ('C') with cycling FIRE -> WATER -> GRASS shields!
-        //   Victory Vault (cols 26..33): Sealed by Iron-Bar Gate '|' until the Queen is defeated!
-        //         0         1         2         3
-        //         0123456789012345678901234567890123
-        String[] rows = {
-            "..................................",
-            "..................................",
-            "..................................",
-            "..................................",
-            "..................................",
-            "..................................",
-            "..................................",
-            "...............===.C......HHHHHHHH",
-            "..........................|......H",
-            "..........===.......===...|......H",
-            "..P.ATA.V...............V.|.F.G..H",
-            "########H#####HHH#####H###HHHHHHHH",
-            "DDDDDDDDHDDDDDHHHDDDDDHDDDHHHHHHHH",
-            "DDDDDDDDHDDDDDHHHDDDDDHDDDHHHHHHHH"
-        };
+        // 44 columns x 18 rows — World-1 Boss Citadel with High Battlement Mountain Tiers & Guardians!
+        //   Approach (cols 0..11): Straight lower gatehouse OR upper mountain battlement ramp with foes!
+        //   Grand Arena (cols 12..34): Multi-tiered platforms (rows 13, 11, 8) to dodge & Ground Slam the Queen!
+        //   Victory Vault (cols 35..43): Sealed by Iron-Bar Gate '|' until the Clockwork Queen is defeated!
+        GridBuilder b = new GridBuilder(44, 18);
+
+        // Floor & Citadel foundation (rows 15..17)
+        b.island(0, 43, 15, 17);
+        b.fillRect(12, 15, 12, 17, 'H');
+        b.fillRect(21, 15, 23, 17, 'H');
+        b.fillRect(32, 15, 32, 17, 'H');
+        b.fillRect(35, 15, 43, 17, 'H');
+
+        // Spawn & Approach (cols 0..11): straight lower road OR climb the Citadel Crag above!
+        b.put(2, 14, 'P');
+        b.put(4, 14, 'A');
+        b.put(5, 14, 'T');
+        b.put(6, 14, 'A');
+        b.ledge(3, 5, 12);
+        b.mountainCrag(6, 11, 10, 2);
+        b.put(7, 9, 'A');
+        b.put(10, 9, 'A');
+        // Guardian foes on both the lower gatehouse & upper battlement approach!
+        b.put(8, 14, 'B');
+        b.put(10, 14, 'N');
+        b.put(9, 9, 'R');
+
+        // Grand Arena (cols 12..34): side bushes + 3 tiers of battle platforms + high Citadel Peak!
+        b.put(13, 14, 'V');
+        b.put(33, 14, 'V');
+        b.ledge(14, 17, 13);
+        b.ledge(29, 32, 13);
+        b.ledge(18, 21, 11);
+        b.ledge(25, 28, 11);
+        b.ledge(20, 26, 8);
+        b.put(22, 7, 'A');
+        b.put(24, 7, 'A');
+        b.put(15, 10, 'Q');
+
+        // The Clockwork Queen ('C') hovering centrally at col 24, row 11
+        b.put(24, 11, 'C');
+
+        // Victory Iron Vault (cols 35..43)
+        b.fillRect(35, 11, 43, 11, 'H');
+        b.fillRect(35, 12, 35, 14, '|');
+        b.fillRect(43, 12, 43, 14, 'H');
+        b.put(37, 14, 'F');
+        b.put(39, 14, 'G');
+
         return new LevelData(
             "1-10 Clockwork Queen",
-            "Break her elemental shields & defeat the Queen!",
+            "Scale the Citadel tiers & vanquish the Clockwork Queen!",
             LevelData.Theme.HIGH_SKY,
-            rows,
+            b.toRows(),
             false,
             true
         );
