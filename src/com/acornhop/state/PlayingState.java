@@ -603,7 +603,27 @@ public final class PlayingState implements GameState {
                 ctx.sound().playAcorn();
                 Particle.spawnSparkles(particles, rng, sw.getCenterX(), sw.getY(), Palette.TAME_PINK, 8);
             }
-            if (sw.pollVineReachedGround()) {
+            int spreadStep;
+            while ((spreadStep = sw.pollNextVineSpreadStep()) >= 0) {
+                int roofRow = sw.getTileRow() + 1;
+                int[] targetCols = (spreadStep == 0)
+                    ? new int[]{sw.getTileCol()}
+                    : new int[]{sw.getTileCol() + spreadStep, sw.getTileCol() - spreadStep};
+                boolean anyWrapped = false;
+                for (int tc : targetCols) {
+                    if (tileMap.spreadSunflowerVineTo(tc, roofRow)) {
+                        anyWrapped = true;
+                        double wx = tc * TileMap.TILE_SIZE + 8.0;
+                        double wy = roofRow * TileMap.TILE_SIZE + 8.0;
+                        Particle.spawnSparkles(particles, rng, wx, wy, Palette.LEAF_EMERALD, 8);
+                        Particle.spawnLeaves(particles, rng, wx, wy, 5);
+                    }
+                }
+                if (anyWrapped) {
+                    ctx.sound().playVineWrap();
+                }
+            }
+            if (sw.pollVineSpreadFinished()) {
                 boolean emerged = emergeLinkedSteamBoilers(sw.getVaultGroupId());
                 if (emerged) {
                     showBanner(
@@ -1981,7 +2001,7 @@ public final class PlayingState implements GameState {
                                 if (counts[0] < counts[1]) {
                                     showBanner(
                                         "Sunflower Bloomed! (" + counts[0] + "/" + counts[1] + ")",
-                                        "Vines creeping down to summon the Vapor Machine!",
+                                        "Vines spreading across the chamber roof!",
                                         2.2
                                     );
                                 }

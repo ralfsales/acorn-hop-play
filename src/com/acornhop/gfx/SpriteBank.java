@@ -65,6 +65,7 @@ public final class SpriteBank {
     public final PixelSprite tileObsidian;
     public final PixelSprite tileVinedObsidian;
     public final PixelSprite tileIron;
+    public final PixelSprite tileVinedIron;
     public final PixelSprite tileIronGrate;
     public final PixelSprite movingPlatform;
     public final PixelSprite rollingBoulder;
@@ -136,6 +137,7 @@ public final class SpriteBank {
         this.tileObsidian = buildObsidianTile(p);
         this.tileVinedObsidian = buildVinedObsidianTile(p);
         this.tileIron = buildIronTile(p);
+        this.tileVinedIron = buildVinedIronTile(p);
         this.tileIronGrate = buildIronGrateTile(p);
         this.movingPlatform = buildMovingPlatform(p);
         this.rollingBoulder = buildRollingBoulder(p);
@@ -1544,6 +1546,29 @@ public final class SpriteBank {
             "kMzzzzzzzzzzzzMk",
             "kMkzzzzzzzzzzkMk",
             "kZZZZZZZZZZZZZZk",
+            "kkkkkkkkkkkkkkkk"
+        };
+        return new PixelSprite(rows, p);
+    }
+
+    private static PixelSprite buildVinedIronTile(Map<Character, Color> p) {
+        // Riveted heavy iron vault block wrapped in the exact same lush vines as Vined Stone/Obsidian!
+        String[] rows = {
+            "kkGGkkkkkkkkGGkk",
+            "kMggGSSSSSSGggMk",
+            "kMkGgeGsssGeGkMk",
+            "kMSSGeGGSGegSSMk",
+            "kSssZGggGgeZssSk",
+            "kSsZzGGfgGzzZsSk",
+            "kSsZzGegGggzZsSk",
+            "kSsGGeGzzGeGZsSk",
+            "kGGggGzzzzGggGSk",
+            "kGgeGSSSSSSGegGk",
+            "kSGeGzzzzzzGegSk",
+            "kSsGggZZZZGggzSk",
+            "kMzzGgeGGzzzzzMk",
+            "kMkzzfGGgeGzzkMk",
+            "kZZZZZZGGgZZZZZk",
             "kkkkkkkkkkkkkkkk"
         };
         return new PixelSprite(rows, p);

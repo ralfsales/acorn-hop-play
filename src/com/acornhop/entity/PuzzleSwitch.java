@@ -15,13 +15,13 @@ import java.util.List;
  * All switches sharing a {@code vaultGroupId} must be active to slam open the linked {@link PuzzleGate} doors.
  *
  * Separated 3-Element Gate Mechanisms (permanently lock in once solved!):
- *  1. {@link Kind#SPROUT_PEDESTAL} ('^') — Perched on the TOP CORNER of the Iron Gate.
- *     Hit with Frog Grass [D] to blossom a radiant Sunflower whose leaves & creeping vines grow
- *     all the way down the front of the gate blocks to the ground, spawning the Vapor Machine
- *     at a random nearby spot (a little before or ahead of the chamber) hidden behind bushes!
+ *  1. {@link Kind#SPROUT_PEDESTAL} ('^') — Perched on the TOP CORNER of the Iron Vault roof.
+ *     Hit with Frog Grass [D] to blossom a radiant Sunflower whose vines spread tile-by-tile
+ *     across the roof blocks it sits on (matching Frog's Grass block-vine wrap!), then spawns
+ *     the Vapor Machine at a random nearby spot (before or ahead of the chamber) hidden in bushes!
  *  2. {@link Kind#STEAM_BOILER} ('@') — Ground-level Vapor Machine linked to the Sunflower.
- *     Remains buried until the Sunflower vine reaches the floor, then relocates to a random
- *     walkable location before or ahead of the chamber and emerges hidden behind Bush tiles.
+ *     Remains buried until the Sunflower's vines finish spreading across the roof blocks, then
+ *     relocates to a random walkable location before or ahead of the chamber hidden in Bush tiles.
  *     Find it, burn away the covering bushes with Fox Fire [F], fill the tank with Frog Water [F],
  *     then boil it with Fox Fire [F] to generate vapor & lock it active!
  *  3. {@link Kind#CRYO_CRYSTAL} ('$') — Submerged inside a nearby body of water ('~').
@@ -67,11 +67,12 @@ public final class PuzzleSwitch extends Entity {
     private boolean submergedInWater;     // CRYO_CRYSTAL resting inside a body of water until frozen up on Ice
     private boolean floatedOnIce;         // CRYO_CRYSTAL has risen onto its Ice Block and is spinning in icy wind
 
-    private double emergeProgress = 1.0;  // 0..1 smooth rise from underground for STEAM_BOILER
-    private double bloomProgress = 0.0;   // 0..1 Sunflower blossom open animation
-    private double vineDropProgress = 0.0; // 0..1 creeping leaves & vines growing down the Iron Gate blocks
-    private boolean vineTriggeredSpawn;   // True once creeping vine reached the ground & spawned the Vapor Machine
-    private int vineDropTiles = 4;        // Distance in tiles from top gate corner down to the ground floor
+    private double emergeProgress = 1.0;     // 0..1 smooth rise from underground for STEAM_BOILER
+    private double bloomProgress = 0.0;      // 0..1 Sunflower blossom open animation
+    private double vineSpreadProgress = 0.0; // 0..1 vines spreading block-by-block across the roof blocks
+    private int vineSpreadStep = -1;         // Last tile distance already wrapped in vines on the roof
+    private boolean vineTriggeredSpawn;      // True once roof vines finished spreading & spawned the Vapor Machine
+    private int vineSpreadTiles = 6;         // Contiguous roof block span beneath this Sunflower
 
     private double floatProgress = 0.0;   // 0..1 smooth buoyant rise onto Ice Block for CRYO_CRYSTAL
     private double spinAngle = 0.0;       // Spinning frost-wind rotation for activated CRYO_CRYSTAL
@@ -100,7 +101,7 @@ public final class PuzzleSwitch extends Entity {
         if (submergedInWater) {
             copy.setSubmergedInWater(true);
         }
-        copy.vineDropTiles = this.vineDropTiles;
+        copy.vineSpreadTiles = this.vineSpreadTiles;
         return copy;
     }
 
@@ -109,7 +110,7 @@ public final class PuzzleSwitch extends Entity {
     public int getTileRow() { return tileRow; }
     public int getVaultGroupId() { return vaultGroupId; }
     public void setVaultGroupId(int id) { this.vaultGroupId = id; }
-    public void setVineDropTiles(int tiles) { this.vineDropTiles = Math.max(1, tiles); }
+    public void setVineSpreadTiles(int tiles) { this.vineSpreadTiles = Math.max(1, tiles); }
 
     /** Relocates this mechanism cleanly to a new tile coordinate (used for randomized Vapor Machine spawns). */
     public void relocateTo(int col, int row) {
@@ -127,7 +128,7 @@ public final class PuzzleSwitch extends Entity {
     public boolean isSubmergedUnderground() { return submergedUnderground; }
     public boolean isSubmergedInWater() { return submergedInWater; }
     public boolean isFloatedOnIce() { return floatedOnIce; }
-    public double getVineDropProgress() { return vineDropProgress; }
+    public double getVineSpreadProgress() { return vineSpreadProgress; }
 
     /** Returns true when a ground Vapor Machine is currently concealed behind a Bush tile. */
     public boolean isHiddenBehindBush(TileMap map) {
@@ -165,11 +166,28 @@ public final class PuzzleSwitch extends Entity {
     }
 
     /**
-     * Returns true ONCE on the frame a bloomed Sunflower's creeping vine finishes climbing
-     * all the way down the Iron Gate blocks to the ground!
+     * Polls the next horizontal tile distance {@code 0..vineSpreadTiles-1} to wrap in vines
+     * across the roof blocks this Sunflower sits on, or {@code -1} if no new tile is ready yet.
      */
-    public boolean pollVineReachedGround() {
-        if (kind == Kind.SPROUT_PEDESTAL && isActivated() && !vineTriggeredSpawn && vineDropProgress >= 1.0) {
+    public int pollNextVineSpreadStep() {
+        if (kind != Kind.SPROUT_PEDESTAL || !isActivated() || vineSpreadProgress <= 0.0) {
+            return -1;
+        }
+        int targetStep = Math.min(vineSpreadTiles - 1, (int) Math.floor(vineSpreadProgress * vineSpreadTiles));
+        if (targetStep > vineSpreadStep) {
+            vineSpreadStep++;
+            return vineSpreadStep;
+        }
+        return -1;
+    }
+
+    /**
+     * Returns true ONCE on the frame a bloomed Sunflower's vines finish spreading
+     * across all roof blocks it sits on!
+     */
+    public boolean pollVineSpreadFinished() {
+        if (kind == Kind.SPROUT_PEDESTAL && isActivated() && !vineTriggeredSpawn
+                && vineSpreadProgress >= 1.0 && vineSpreadStep >= vineSpreadTiles - 1) {
             vineTriggeredSpawn = true;
             return true;
         }
@@ -199,7 +217,7 @@ public final class PuzzleSwitch extends Entity {
         this.emergeProgress = 1.0;
         if (kind == Kind.SPROUT_PEDESTAL) {
             this.bloomProgress = 1.0;
-            this.vineDropProgress = 1.0;
+            this.vineSpreadProgress = 1.0;
             this.vineTriggeredSpawn = true;
         }
         if (kind == Kind.CRYO_CRYSTAL && submergedInWater) {
@@ -285,13 +303,13 @@ public final class PuzzleSwitch extends Entity {
         if (!submergedUnderground && emergeProgress < 1.0) {
             emergeProgress = Math.min(1.0, emergeProgress + dt * 2.4);
         }
-        // Sunflower blossoms first, then leaves & vines creep all the way down the gate blocks to the ground!
+        // Sunflower blossoms first, then vines spread tile-by-tile across the roof blocks it sits on!
         if (isActivated() && kind == Kind.SPROUT_PEDESTAL) {
             if (bloomProgress < 1.0) {
                 bloomProgress = Math.min(1.0, bloomProgress + dt * 3.5);
             }
-            if (bloomProgress >= 0.4 && vineDropProgress < 1.0) {
-                vineDropProgress = Math.min(1.0, vineDropProgress + dt * 2.0);
+            if (bloomProgress >= 0.35 && vineSpreadProgress < 1.0) {
+                vineSpreadProgress = Math.min(1.0, vineSpreadProgress + dt * 1.45);
             }
         }
         // Smooth buoyant rise onto Ice Block + icy wind spin for CRYO_CRYSTAL
@@ -368,7 +386,7 @@ public final class PuzzleSwitch extends Entity {
             case PRESSURE_PLATE -> renderPressurePlate(g, sx, sy, on);
             case FIRE_BRAZIER -> renderFireBrazier(g, sx, sy, on);
             case CRYO_CRYSTAL -> renderWaterToken(g, sx, sy, on);
-            case SPROUT_PEDESTAL -> renderSunflowerAndGateVines(g, sx, sy, on);
+            case SPROUT_PEDESTAL -> renderSunflower(g, sx, sy, on);
             case STEAM_BOILER -> {
                 if (!isHiddenBehindBush(map)) {
                     renderSteamMachine(g, sx, sy, on);
@@ -482,58 +500,13 @@ public final class PuzzleSwitch extends Entity {
     }
 
     /**
-     * Sunflower Mechanism ('^') on the TOP CORNER of the Iron Gate:
+     * Sunflower Mechanism ('^') perched on the TOP CORNER of the Iron Vault roof:
      *  - Dormant: compact mossy bud on the corner iron block.
-     *  - Activated: blossoms a bright golden Sunflower AND grows lush creeping leaves & vines
-     *    all the way down the front of the Iron Gate blocks to the ground!
+     *  - Activated: blossoms a bright golden Sunflower while lush vines spread across
+     *    the roof blocks directly underneath it (just like Frog's Grass block-vine wrap!).
      */
-    private void renderSunflowerAndGateVines(Graphics2D g, int sx, int sy, boolean on) {
-        // 1. Creeping leaves & vines trailing down the front-left edge of the Iron Gate blocks!
-        if (on && vineDropProgress > 0.0) {
-            int maxVinePx = vineDropTiles * TileMap.TILE_SIZE + 2;
-            int currentPx = (int) Math.round(maxVinePx * vineDropProgress);
-            int vineBaseY = sy + 13;
-            int vineX = sx + 1;
-
-            for (int dy = 0; dy < currentPx; dy += 2) {
-                int sway = ((dy / 6) % 2 == 0) ? 0 : 1;
-                int vx = vineX + sway;
-                int vy = vineBaseY + dy;
-                // Crisp dark-outlined emerald vine stem hugging the Iron Gate front edge
-                g.setColor(Palette.OUTLINE);
-                g.fillRect(vx - 1, vy, 4, 2);
-                g.setColor(new Color(0x248A4B));
-                g.fillRect(vx, vy, 2, 2);
-                g.setColor(new Color(0x46C956));
-                g.fillRect(vx, vy, 1, 2);
-
-                // Sprouting pixel leaves alternating left & right along the gate blocks!
-                if (dy >= 4 && dy % 10 == 4) {
-                    boolean leafLeft = ((dy / 10) % 2 == 0);
-                    int lx = leafLeft ? (vx - 4) : (vx + 2);
-                    g.setColor(Palette.OUTLINE);
-                    g.fillRect(lx - 1, vy - 1, 5, 4);
-                    g.setColor(new Color(0x46C956));
-                    g.fillRect(lx, vy, 3, 2);
-                    g.setColor(new Color(0x8CF279));
-                    g.fillRect(lx + (leafLeft ? 1 : 0), vy, 2, 1);
-                }
-            }
-            // Little curling root tendrils spreading underground in both directions from the gate base!
-            if (vineDropProgress >= 0.92) {
-                int rootY = vineBaseY + maxVinePx - 2;
-                g.setColor(Palette.OUTLINE);
-                g.fillRect(vineX - 10, rootY - 1, 22, 4);
-                g.setColor(new Color(0x248A4B));
-                g.fillRect(vineX - 9, rootY, 20, 2);
-                g.setColor(new Color(0x8CF279));
-                g.fillRect(vineX - 8, rootY, 4, 1);
-                g.fillRect(vineX - 2, rootY, 4, 1);
-                g.fillRect(vineX + 5, rootY, 4, 1);
-            }
-        }
-
-        // 2. Mossy corner iron planter base
+    private void renderSunflower(Graphics2D g, int sx, int sy, boolean on) {
+        // Mossy corner iron planter base
         g.setColor(Palette.OUTLINE);
         g.fillRect(sx + 1, sy + 9, 12, 5);
         g.setColor(new Color(0x5B6E78));

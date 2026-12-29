@@ -150,7 +150,8 @@ public final class TileMap {
                     if (other.getVaultGroupId() == sw.getVaultGroupId()
                             && other.getKind() == PuzzleSwitch.Kind.SPROUT_PEDESTAL) {
                         sw.setSubmergedUnderground(true);
-                        other.setVineDropTiles(Math.max(1, sw.getTileRow() - other.getTileRow()));
+                        int span = countContiguousRoofSpan(other.getTileCol(), other.getTileRow() + 1);
+                        other.setVineSpreadTiles(span);
                         break;
                     }
                 }
@@ -626,6 +627,53 @@ public final class TileMap {
         return getTile(col, row).isHazard();
     }
 
+    /** Counts the maximum horizontal distance (in tiles, inclusive of origin) of contiguous vineable roof blocks. */
+    public int countContiguousRoofSpan(int startCol, int roofRow) {
+        if (roofRow < 0 || roofRow >= rows || startCol < 0 || startCol >= cols) {
+            return 1;
+        }
+        int right = 0;
+        while (startCol + right + 1 < cols && isSunflowerVineable(grid[roofRow][startCol + right + 1])) {
+            right++;
+        }
+        int left = 0;
+        while (startCol - left - 1 >= 0 && isSunflowerVineable(grid[roofRow][startCol - left - 1])) {
+            left++;
+        }
+        return Math.max(1, Math.max(left, right) + 1);
+    }
+
+    private static boolean isSunflowerVineable(TileType t) {
+        return t == TileType.IRON || t == TileType.VINED_IRON
+            || t == TileType.STONE || t == TileType.VINED_STONE
+            || t == TileType.OBSIDIAN || t == TileType.VINED_OBSIDIAN;
+    }
+
+    /**
+     * Wraps the block at (col, row) in Sunflower vines just like a Frog Grass attack!
+     * IRON -> VINED_IRON (stays indestructible), STONE -> VINED_STONE, OBSIDIAN -> VINED_OBSIDIAN.
+     * Returns true if the block was newly wrapped.
+     */
+    public boolean spreadSunflowerVineTo(int col, int row) {
+        if (col < 0 || col >= cols || row < 0 || row >= rows) {
+            return false;
+        }
+        TileType current = grid[row][col];
+        if (current == TileType.IRON) {
+            grid[row][col] = TileType.VINED_IRON;
+            return true;
+        }
+        if (current == TileType.STONE) {
+            grid[row][col] = TileType.VINED_STONE;
+            return true;
+        }
+        if (current == TileType.OBSIDIAN) {
+            grid[row][col] = TileType.VINED_OBSIDIAN;
+            return true;
+        }
+        return false;
+    }
+
     /**
      * Returns true iff tile (col, row) has a WATER block directly on its left or right side.
      * Melted/shattered Ice turns back into WATER only when side-adjacent to water; otherwise it becomes AIR.
@@ -797,6 +845,7 @@ public final class TileMap {
                     case OBSIDIAN -> sprites.tileObsidian;
                     case VINED_OBSIDIAN -> sprites.tileVinedObsidian;
                     case IRON -> sprites.tileIron;
+                    case VINED_IRON -> sprites.tileVinedIron;
                     case IRON_GRATE -> sprites.tileIronGrate;
                     case WIND_DOWN, WIND_LEFT, WIND_BACK_DOWN, AIR -> null;
                 };

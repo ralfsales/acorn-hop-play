@@ -19,6 +19,7 @@ public enum TileType {
     OBSIDIAN(true, false, false, false, false),
     VINED_OBSIDIAN(true, false, false, false, false),
     IRON(true, false, false, false, false),
+    VINED_IRON(true, false, false, false, false),
     IRON_GRATE(true, false, false, false, true),
     WIND_DOWN(false, false, false, false, true),
     WIND_LEFT(false, false, false, false, true),
