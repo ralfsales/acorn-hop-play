@@ -349,6 +349,10 @@ public final class Player extends Entity {
         //     - 'v' (WIND_DOWN)      : pushes Wing-Bots & high jumps downward
         //     - '[' (WIND_LEFT)      : blows flying Wing-Bots strongly backwards over summits
         //     - 'b' (WIND_BACK_DOWN) : curves backwards & down a hill face, blocking Wing-Bot climbs!
+        if (isFlyingMount && y < 2.0) {
+            y = 2.0;
+            if (vy < 0) vy = 0;
+        }
         int windCol = (int) Math.floor(getCenterX() / TileMap.TILE_SIZE);
         int windRow = (int) Math.floor(getCenterY() / TileMap.TILE_SIZE);
         if (map.isWindDownAt(windCol, windRow)) {

@@ -50,6 +50,8 @@ public final class TileMap {
         public static final ReactionOutcome NONE = new ReactionOutcome(Reaction.NONE, -1, -1);
     }
 
+    private record WindZone(TileType type, int minCol, int maxCol, int minRow, int maxRow) {}
+
     private static final int MAX_BUSH_STACK_HEIGHT = 5;
 
     private final LevelData levelData;
@@ -69,6 +71,7 @@ public final class TileMap {
     private final List<PuzzleSwitch> initialSwitches = new ArrayList<>();
     private final List<PuzzleGate> puzzleGates = new ArrayList<>();
     private final List<int[]> parsedGateTiles = new ArrayList<>();
+    private final List<WindZone> windZones = new ArrayList<>();
     private int bossSpawnCol = -1;
     private int bossSpawnRow = -1;
 
@@ -98,6 +101,8 @@ public final class TileMap {
         }
         buildPuzzleGates();
         linkPuzzleSwitchesToVaults();
+        extendWindZonesToSky();
+        buildWindZones();
 
         // Snapshot all original water body cells so water can reclaim empty spaces
         // when Ice dams break or an entire water layer's Ice is melted/destroyed!
@@ -143,7 +148,7 @@ public final class TileMap {
         }
 
         // 2. Any STEAM_BOILER ('@') sharing a vault group with a SPROUT_PEDESTAL ('^') starts
-        //    submerged underground and spawns hidden behind bushes once the Sunflower vine climbs down!
+        //    submerged underground until the Sunflower's vines finish spreading across the roof blocks it sits on!
         for (PuzzleSwitch sw : initialSwitches) {
             if (sw.getKind() == PuzzleSwitch.Kind.STEAM_BOILER) {
                 for (PuzzleSwitch other : initialSwitches) {
@@ -155,6 +160,68 @@ public final class TileMap {
                         break;
                     }
                 }
+            }
+        }
+    }
+
+    /**
+     * Extends every air-current column all the way up to the top of the sky (row 0)
+     * so flying Wing-Bots can never soar over the top of a wind current to bypass it!
+     */
+    private void extendWindZonesToSky() {
+        for (int c = 0; c < cols; c++) {
+            int topWindRow = -1;
+            for (int r = 0; r < rows; r++) {
+                if (grid[r][c].isWind()) {
+                    topWindRow = r;
+                    break;
+                }
+            }
+            if (topWindRow > 0) {
+                TileType windType = grid[topWindRow][c];
+                for (int r = topWindRow - 1; r >= 0; r--) {
+                    if (grid[r][c] == TileType.AIR) {
+                        grid[r][c] = windType;
+                    } else if (grid[r][c].isSolid()) {
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    /** Groups connected wind cells of the same direction into seamless world-space WindZones for curvy line rendering. */
+    private void buildWindZones() {
+        windZones.clear();
+        boolean[][] visited = new boolean[rows][cols];
+        int[][] dirs = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+        for (int r = 0; r < rows; r++) {
+            for (int c = 0; c < cols; c++) {
+                if (visited[r][c] || !grid[r][c].isWind()) {
+                    continue;
+                }
+                TileType type = grid[r][c];
+                int minC = c, maxC = c, minR = r, maxR = r;
+                java.util.ArrayDeque<int[]> q = new java.util.ArrayDeque<>();
+                q.add(new int[]{c, r});
+                visited[r][c] = true;
+                while (!q.isEmpty()) {
+                    int[] cell = q.poll();
+                    int cc = cell[0], cr = cell[1];
+                    minC = Math.min(minC, cc);
+                    maxC = Math.max(maxC, cc);
+                    minR = Math.min(minR, cr);
+                    maxR = Math.max(maxR, cr);
+                    for (int[] d : dirs) {
+                        int nc = cc + d[0], nr = cr + d[1];
+                        if (nc >= 0 && nc < cols && nr >= 0 && nr < rows
+                                && !visited[nr][nc] && grid[nr][nc] == type) {
+                            visited[nr][nc] = true;
+                            q.add(new int[]{nc, nr});
+                        }
+                    }
+                }
+                windZones.add(new WindZone(type, minC, maxC, minR, maxR));
             }
         }
     }
@@ -542,6 +609,53 @@ public final class TileMap {
         return false;
     }
 
+    /** Counts the maximum horizontal distance (in tiles, inclusive of origin) of contiguous vineable roof blocks. */
+    public int countContiguousRoofSpan(int startCol, int roofRow) {
+        if (roofRow < 0 || roofRow >= rows || startCol < 0 || startCol >= cols) {
+            return 1;
+        }
+        int right = 0;
+        while (startCol + right + 1 < cols && isSunflowerVineable(grid[roofRow][startCol + right + 1])) {
+            right++;
+        }
+        int left = 0;
+        while (startCol - left - 1 >= 0 && isSunflowerVineable(grid[roofRow][startCol - left - 1])) {
+            left++;
+        }
+        return Math.max(1, Math.max(left, right) + 1);
+    }
+
+    private static boolean isSunflowerVineable(TileType t) {
+        return t == TileType.IRON || t == TileType.VINED_IRON
+            || t == TileType.STONE || t == TileType.VINED_STONE
+            || t == TileType.OBSIDIAN || t == TileType.VINED_OBSIDIAN;
+    }
+
+    /**
+     * Wraps the block at (col, row) in Sunflower vines just like a Frog Grass attack!
+     * IRON -> VINED_IRON (stays indestructible), STONE -> VINED_STONE, OBSIDIAN -> VINED_OBSIDIAN.
+     * Returns true if the block was newly wrapped.
+     */
+    public boolean spreadSunflowerVineTo(int col, int row) {
+        if (col < 0 || col >= cols || row < 0 || row >= rows) {
+            return false;
+        }
+        TileType current = grid[row][col];
+        if (current == TileType.IRON) {
+            grid[row][col] = TileType.VINED_IRON;
+            return true;
+        }
+        if (current == TileType.STONE) {
+            grid[row][col] = TileType.VINED_STONE;
+            return true;
+        }
+        if (current == TileType.OBSIDIAN) {
+            grid[row][col] = TileType.VINED_OBSIDIAN;
+            return true;
+        }
+        return false;
+    }
+
     /**
      * Sprouts Bush tiles directly covering & flanking an emerging Vapor Machine at (col, row),
      * hiding it behind bushes until the player burns them away! Flanking bushes only sprout
@@ -604,15 +718,15 @@ public final class TileMap {
     }
 
     public boolean isWindDownAt(int col, int row) {
-        return getTile(col, row).isWindDown();
+        return getTile(col, Math.max(0, row)).isWindDown();
     }
 
     public boolean isWindLeftAt(int col, int row) {
-        return getTile(col, row).isWindLeft();
+        return getTile(col, Math.max(0, row)).isWindLeft();
     }
 
     public boolean isWindBackDownAt(int col, int row) {
-        return getTile(col, row).isWindBackDown();
+        return getTile(col, Math.max(0, row)).isWindBackDown();
     }
 
     public boolean isSupportAt(int col, int row) {
@@ -626,53 +740,6 @@ public final class TileMap {
 
     public boolean isHazardAt(int col, int row) {
         return getTile(col, row).isHazard();
-    }
-
-    /** Counts the maximum horizontal distance (in tiles, inclusive of origin) of contiguous vineable roof blocks. */
-    public int countContiguousRoofSpan(int startCol, int roofRow) {
-        if (roofRow < 0 || roofRow >= rows || startCol < 0 || startCol >= cols) {
-            return 1;
-        }
-        int right = 0;
-        while (startCol + right + 1 < cols && isSunflowerVineable(grid[roofRow][startCol + right + 1])) {
-            right++;
-        }
-        int left = 0;
-        while (startCol - left - 1 >= 0 && isSunflowerVineable(grid[roofRow][startCol - left - 1])) {
-            left++;
-        }
-        return Math.max(1, Math.max(left, right) + 1);
-    }
-
-    private static boolean isSunflowerVineable(TileType t) {
-        return t == TileType.IRON || t == TileType.VINED_IRON
-            || t == TileType.STONE || t == TileType.VINED_STONE
-            || t == TileType.OBSIDIAN || t == TileType.VINED_OBSIDIAN;
-    }
-
-    /**
-     * Wraps the block at (col, row) in Sunflower vines just like a Frog Grass attack!
-     * IRON -> VINED_IRON (stays indestructible), STONE -> VINED_STONE, OBSIDIAN -> VINED_OBSIDIAN.
-     * Returns true if the block was newly wrapped.
-     */
-    public boolean spreadSunflowerVineTo(int col, int row) {
-        if (col < 0 || col >= cols || row < 0 || row >= rows) {
-            return false;
-        }
-        TileType current = grid[row][col];
-        if (current == TileType.IRON) {
-            grid[row][col] = TileType.VINED_IRON;
-            return true;
-        }
-        if (current == TileType.STONE) {
-            grid[row][col] = TileType.VINED_STONE;
-            return true;
-        }
-        if (current == TileType.OBSIDIAN) {
-            grid[row][col] = TileType.VINED_OBSIDIAN;
-            return true;
-        }
-        return false;
     }
 
     /**
@@ -852,15 +919,12 @@ public final class TileMap {
                 };
                 if (sprite != null) {
                     g.drawImage(sprite.image(), c * TILE_SIZE - camX, r * TILE_SIZE - camY, null);
-                } else if (tile == TileType.WIND_DOWN) {
-                    renderWindDownTile(g, c * TILE_SIZE - camX, r * TILE_SIZE - camY, c);
-                } else if (tile == TileType.WIND_LEFT) {
-                    renderWindLeftTile(g, c * TILE_SIZE - camX, r * TILE_SIZE - camY, r);
-                } else if (tile == TileType.WIND_BACK_DOWN) {
-                    renderWindBackDownTile(g, c * TILE_SIZE - camX, r * TILE_SIZE - camY, c, r);
                 }
             }
         }
+
+        // Seamless organic curvy air-current streamlines (zero boxy tiles!)
+        renderWindZones(g, camX, camY, viewW, viewH);
     }
 
     public LevelData getLevelData() { return levelData; }
@@ -901,54 +965,202 @@ public final class TileMap {
         return copy;
     }
 
-    private void renderWindDownTile(Graphics2D g, int sx, int sy, int col) {
-        g.setColor(new Color(175, 240, 255, 34));
-        g.fillRect(sx, sy, TILE_SIZE, TILE_SIZE);
-        int offset = (int) ((animTime * 48.0 + col * 5) % TILE_SIZE);
-        g.setColor(new Color(225, 252, 255, 160));
-        g.fillRect(sx + 3, sy + offset, 1, Math.min(6, TILE_SIZE - offset));
-        g.fillRect(sx + 11, sy + ((offset + 8) % TILE_SIZE), 1, Math.min(6, TILE_SIZE - ((offset + 8) % TILE_SIZE)));
-        // Tiny downward chevron indicator so players immediately read "Down-Draft!"
-        int cy = sy + ((offset + 4) % 12);
-        g.setColor(new Color(145, 232, 255, 190));
-        g.drawLine(sx + 6, cy, sx + 8, cy + 2);
-        g.drawLine(sx + 10, cy, sx + 8, cy + 2);
+    /**
+     * Renders every air-current region as delicate, borderless, curvy flowing wind streamlines
+     * (fine 1px pixel ribbons with smooth S-waves and subtle wind-curl tips — zero boxy tiles!).
+     */
+    private void renderWindZones(Graphics2D g, int camX, int camY, int viewW, int viewH) {
+        if (windZones.isEmpty()) {
+            return;
+        }
+        java.awt.Shape prevClip = g.getClip();
+        for (WindZone z : windZones) {
+            int wx0 = z.minCol() * TILE_SIZE;
+            int wx1 = (z.maxCol() + 1) * TILE_SIZE;
+            int wy0 = z.minRow() * TILE_SIZE;
+            int wy1 = (z.maxRow() + 1) * TILE_SIZE;
+            if (wx1 < camX - 8 || wx0 > camX + viewW + 8 || wy1 < camY - 8 || wy0 > camY + viewH + 8) {
+                continue;
+            }
+            int sx0 = wx0 - camX;
+            int sy0 = wy0 - camY;
+            int zw = wx1 - wx0;
+            int zh = wy1 - wy0;
+
+            g.clipRect(sx0 - 2, sy0, zw + 4, zh + 2);
+            switch (z.type()) {
+                case WIND_DOWN -> renderCurvyDownWind(g, sx0, sy0, zw, zh, z.minCol());
+                case WIND_LEFT -> renderCurvyLeftWind(g, sx0, sy0, zw, zh, z.minRow());
+                case WIND_BACK_DOWN -> renderCurvyBackDownWind(g, sx0, sy0, zw, zh, z.minCol());
+                default -> {}
+            }
+            g.setClip(prevClip);
+        }
     }
 
-    private void renderWindLeftTile(Graphics2D g, int sx, int sy, int row) {
-        g.setColor(new Color(175, 240, 255, 34));
-        g.fillRect(sx, sy, TILE_SIZE, TILE_SIZE);
-        int offset = (int) ((animTime * 54.0 + row * 5) % TILE_SIZE);
-        int x1 = sx + TILE_SIZE - 1 - offset;
-        int x2 = sx + TILE_SIZE - 1 - ((offset + 8) % TILE_SIZE);
-        g.setColor(new Color(225, 252, 255, 170));
-        g.fillRect(Math.max(sx, x1 - 5), sy + 4, Math.min(6, x1 - sx + 1), 1);
-        g.fillRect(Math.max(sx, x2 - 5), sy + 11, Math.min(6, x2 - sx + 1), 1);
-        // Leftward chevron ('<') showing backward gale over the summit
-        int cx = sx + 2 + ((TILE_SIZE - 4 - offset + TILE_SIZE) % 12);
-        g.setColor(new Color(145, 232, 255, 200));
-        g.drawLine(cx + 2, sy + 6, cx, sy + 8);
-        g.drawLine(cx + 2, sy + 10, cx, sy + 8);
+    private void renderCurvyDownWind(Graphics2D g, int sx0, int sy0, int zw, int zh, int seed) {
+        int spacing = 14;
+        int streams = Math.max(3, zw / spacing);
+        double stepX = zw / (double) streams;
+        int perStream = Math.max(2, zh / 56 + 1);
+        double cycle = zh + 46.0;
+
+        for (int i = 0; i < streams; i++) {
+            double baseX = sx0 + (i + 0.5) * stepX;
+            double speed = 58.0 + ((i * 19 + seed * 7) % 26);
+            double waveAmp = 4.2 + ((i * 11) % 3) * 1.1;
+            double phase = i * 1.7 + seed * 0.9;
+            int ribLen = 30 + ((i * 13) % 16);
+
+            for (int k = 0; k < perStream; k++) {
+                double headOffset = (animTime * speed + k * (cycle / perStream) + i * 23.0) % cycle;
+                double headY = sy0 - 10.0 + headOffset;
+                double tailY = headY - ribLen;
+
+                int prevX = Integer.MIN_VALUE;
+                int prevY = Integer.MIN_VALUE;
+                int steps = 14;
+                for (int s = 0; s <= steps; s++) {
+                    double t = s / (double) steps; // 0 = tail, 1 = leading head
+                    double py = tailY + t * ribLen;
+                    double sway = Math.sin(py * 0.085 + phase + animTime * 1.4) * waveAmp
+                        + Math.cos(py * 0.038 - animTime * 2.1 + phase) * 1.6;
+                    int px = (int) Math.round(baseX + sway);
+                    int ipy = (int) Math.round(py);
+
+                    if (prevX != Integer.MIN_VALUE) {
+                        g.setColor(windRibbonColor(t));
+                        g.drawLine(prevX, prevY, px, ipy);
+                    }
+                    prevX = px;
+                    prevY = ipy;
+                }
+
+                // Delicate wind-curl swirl at the leading tip of alternating gusts
+                if ((i + k) % 2 == 0 && prevX != Integer.MIN_VALUE) {
+                    int curlDir = (i % 2 == 0) ? 1 : -1;
+                    g.setColor(new Color(225, 250, 255, 130));
+                    g.drawLine(prevX, prevY, prevX + curlDir * 3, prevY + 1);
+                    g.drawLine(prevX + curlDir * 3, prevY + 1, prevX + curlDir * 4, prevY - 1);
+                    g.setColor(new Color(185, 240, 255, 80));
+                    g.drawLine(prevX + curlDir * 4, prevY - 1, prevX + curlDir * 2, prevY - 3);
+                }
+            }
+        }
     }
 
-    private void renderWindBackDownTile(Graphics2D g, int sx, int sy, int col, int row) {
-        g.setColor(new Color(175, 240, 255, 36));
-        g.fillRect(sx, sy, TILE_SIZE, TILE_SIZE);
-        int t = (int) ((animTime * 52.0 + (col + row) * 4) % TILE_SIZE);
-        int px = sx + TILE_SIZE - 1 - t;
-        int py = sy + t;
-        g.setColor(new Color(225, 252, 255, 175));
-        g.drawLine(Math.min(sx + 15, px + 4), Math.max(sy, py - 4), Math.max(sx, px), Math.min(sy + 15, py));
-        int t2 = (t + 8) % TILE_SIZE;
-        int px2 = sx + TILE_SIZE - 1 - t2;
-        int py2 = sy + t2;
-        g.drawLine(Math.min(sx + 15, px2 + 3), Math.max(sy, py2 - 3), Math.max(sx, px2), Math.min(sy + 15, py2));
-        // Diagonal bottom-left arrow head ('↙') turning down the hill!
-        int ax = sx + 3 + ((10 - (t % 10)));
-        int ay = sy + 3 + (t % 10);
-        g.setColor(new Color(145, 232, 255, 210));
-        g.drawLine(ax, ay, ax + 3, ay);
-        g.drawLine(ax, ay, ax, ay - 3);
+    private void renderCurvyLeftWind(Graphics2D g, int sx0, int sy0, int zw, int zh, int seed) {
+        int spacing = 13;
+        int streams = Math.max(3, zh / spacing);
+        double stepY = zh / (double) streams;
+        int perStream = Math.max(2, zw / 56 + 1);
+        double cycle = zw + 50.0;
+
+        for (int i = 0; i < streams; i++) {
+            double baseY = sy0 + (i + 0.5) * stepY;
+            double speed = 68.0 + ((i * 17 + seed * 5) % 28);
+            double waveAmp = 3.8 + ((i * 7) % 3) * 1.1;
+            double phase = i * 1.9 + seed * 0.8;
+            int ribLen = 34 + ((i * 11) % 18);
+
+            for (int k = 0; k < perStream; k++) {
+                double headOffset = (animTime * speed + k * (cycle / perStream) + i * 29.0) % cycle;
+                double headX = sx0 + zw + 12.0 - headOffset;
+                double tailX = headX + ribLen;
+
+                int prevX = Integer.MIN_VALUE;
+                int prevY = Integer.MIN_VALUE;
+                int steps = 14;
+                for (int s = 0; s <= steps; s++) {
+                    double t = s / (double) steps; // 0 = tail (right), 1 = leading head (left)
+                    double px = tailX - t * ribLen;
+                    double sway = Math.sin(px * 0.08 + phase + animTime * 1.6) * waveAmp
+                        + Math.cos(px * 0.035 + animTime * 2.2 + phase) * 1.5;
+                    int ipx = (int) Math.round(px);
+                    int py = (int) Math.round(baseY + sway);
+
+                    if (prevX != Integer.MIN_VALUE) {
+                        g.setColor(windRibbonColor(t));
+                        g.drawLine(prevX, prevY, ipx, py);
+                    }
+                    prevX = ipx;
+                    prevY = py;
+                }
+
+                // Graceful curled wind-tip swirling up or down at the leading edge
+                if ((i + k) % 2 == 0 && prevX != Integer.MIN_VALUE) {
+                    int curlDir = (i % 2 == 0) ? -1 : 1;
+                    g.setColor(new Color(225, 250, 255, 130));
+                    g.drawLine(prevX, prevY, prevX - 2, prevY + curlDir * 3);
+                    g.drawLine(prevX - 2, prevY + curlDir * 3, prevX + 1, prevY + curlDir * 4);
+                    g.setColor(new Color(185, 240, 255, 80));
+                    g.drawLine(prevX + 1, prevY + curlDir * 4, prevX + 3, prevY + curlDir * 2);
+                }
+            }
+        }
+    }
+
+    private void renderCurvyBackDownWind(Graphics2D g, int sx0, int sy0, int zw, int zh, int seed) {
+        // Diagonal curving gusts sweeping down-and-left along the hillside!
+        int spacing = 16;
+        int diagSpan = zw + zh;
+        int streams = Math.max(4, diagSpan / spacing);
+        double dx = -0.71;
+        double dy = 0.70;
+        double pxPerp = -dy;
+        double pyPerp = dx;
+        double pathLen = Math.hypot(zw, zh) + 42.0;
+
+        for (int i = 0; i < streams; i++) {
+            double anchor = (i + 0.5) * (diagSpan / (double) streams);
+            double originX = sx0 + Math.min(zw, anchor);
+            double originY = sy0 + Math.max(0.0, anchor - zw);
+            double speed = 64.0 + ((i * 13 + seed * 5) % 24);
+            double waveAmp = 4.0 + (i % 3) * 1.0;
+            double phase = i * 1.5 + seed * 0.7;
+            int ribLen = 32 + ((i * 9) % 14);
+            int perStream = Math.max(2, (int) (pathLen / 68.0));
+
+            for (int k = 0; k < perStream; k++) {
+                double headU = (animTime * speed + k * (pathLen / perStream) + i * 21.0) % pathLen;
+                double tailU = headU - ribLen;
+
+                int prevX = Integer.MIN_VALUE;
+                int prevY = Integer.MIN_VALUE;
+                int steps = 14;
+                for (int s = 0; s <= steps; s++) {
+                    double t = s / (double) steps;
+                    double u = tailU + t * ribLen;
+                    double sway = Math.sin(u * 0.09 + phase + animTime * 1.5) * waveAmp
+                        + Math.cos(u * 0.04 - animTime * 2.0 + phase) * 1.4;
+                    int x = (int) Math.round(originX + dx * u + pxPerp * sway);
+                    int y = (int) Math.round(originY + dy * u + pyPerp * sway);
+
+                    if (prevX != Integer.MIN_VALUE) {
+                        g.setColor(windRibbonColor(t));
+                        g.drawLine(prevX, prevY, x, y);
+                    }
+                    prevX = x;
+                    prevY = y;
+                }
+
+                if ((i + k) % 2 == 0 && prevX != Integer.MIN_VALUE) {
+                    g.setColor(new Color(225, 250, 255, 130));
+                    g.drawLine(prevX, prevY, prevX - 3, prevY + 1);
+                    g.drawLine(prevX - 3, prevY + 1, prevX - 4, prevY - 2);
+                }
+            }
+        }
+    }
+
+    private static Color windRibbonColor(double t) {
+        // Soft tapered alpha: wispy faded tail (t=0), crisp glowing sky-white ribbon, delicate leading tip (t=1)
+        double envelope = Math.sin(t * Math.PI);
+        int alpha = (int) Math.round(45 + 165 * Math.pow(envelope, 0.7));
+        if (t > 0.62 && t < 0.90) {
+            return new Color(245, 253, 255, Math.min(220, alpha));
+        }
+        return new Color(185, 240, 255, Math.max(35, Math.min(185, alpha)));
     }
 
     public List<RollingBoulder> createBoulders(List<SeesawPlatform> seesaws) {
