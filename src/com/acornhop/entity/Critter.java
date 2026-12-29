@@ -12,14 +12,14 @@ import java.util.List;
 
 /**
  * Cozy woodland Ally/Foe critter in three rideable variants:
- *  - HOPPER:        Jumping Moss-Beetle  -> Mount ability: Double Jump!
+ *  - HOPPER:        Jumping Moss-Beetle  -> Mount ability: Double Jump & Ground Slam!
  *  - FLYER:         Winged Flying Beetle -> Mount ability: Free Flight!
  *  - WATER_STRIDER: Pond Water Spider    -> Mount ability: Walk & Skate over Water!
  */
 public final class Critter extends Entity {
 
     public enum Variant {
-        HOPPER("Beetle-Bot", "2xJump"),
+        HOPPER("Beetle-Bot", "2xJump+Slam"),
         FLYER("Wing-Bot", "Fly"),
         WATER_STRIDER("Strider-Bot", "Water");
 

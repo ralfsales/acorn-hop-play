@@ -58,9 +58,9 @@ public final class PlayingState implements GameState {
     private static final TutorialHint[] FOX_TUTORIAL_HINTS = {
         new TutorialHint(5,   "Move & Jump",                  "Arrows: move · SPACE: jump (clears 2 blocks!)"),
         new TutorialHint(19,  "Fox Fireball [F]",             "Tap F: arc · Hold F: straight · Up+F: burn bushes!"),
-        new TutorialHint(37,  "Ground Slam [SPACE -> DOWN]",  "Jump then tap DOWN mid-air to smash Bricks & Ice!"),
-        new TutorialHint(56,  "Tame Robo-Bugs [D]",           "Hit bots 3x with [D] to tame · Unlock 2nd slot in [U]!"),
-        new TutorialHint(78,  "Ride Ally [S] — Double Jump",  "Press S on Beetle-Bot · SPACE mid-air = 2x Jump!"),
+        new TutorialHint(31,  "Tame Beetle-Bot [D]",          "Hit Beetle-Bot 3x with [D] to tame · 2nd slot in [U]!"),
+        new TutorialHint(41,  "Beetle-Bot Slam [SPACE->DOWN]", "Ride Beetle-Bot [S], jump & tap DOWN to smash Bricks!"),
+        new TutorialHint(78,  "Beetle-Bot — Double Jump [S]",  "While riding Beetle-Bot, press SPACE mid-air = 2x Jump!"),
         new TutorialHint(102, "Ride Wing-Bot [S] — Flight",   "Tame Wing-Bot & press S · UP/SPACE to fly & hover!"),
         new TutorialHint(128, "Bramble's Cozy Cabin Ahead!",  "Walk up to meet Bramble the Frog at the Cabin!")
     };
@@ -1484,7 +1484,7 @@ public final class PlayingState implements GameState {
             ctx.sound().playMount();
             Particle.spawnSparkles(particles, rng, ally.getCenterX(), ally.getCenterY(), Palette.TAME_PINK, 10);
             String abilityTip = switch (ally.getVariant()) {
-                case HOPPER -> "Press SPACE mid-air to Double Jump higher!";
+                case HOPPER -> "SPACE mid-air: 2x Jump · Mid-air DOWN: Ground Slam!";
                 case FLYER -> "Hold UP or SPACE to Fly, DOWN to descend!";
                 case WATER_STRIDER -> "Glide & skate safely right across the water!";
             };
@@ -1692,7 +1692,7 @@ public final class PlayingState implements GameState {
                 Particle.spawnSparkles(particles, rng, boss.getCenterX(), boss.getCenterY(), Palette.TEXT_GOLD, 16);
                 showBanner(
                     res.shieldElement().displayName() + " Shield Shattered!",
-                    "Queen Stunned! Blast her or Ground Slam for 3x dmg!",
+                    "Queen Stunned! Blast her, Stomp, or Beetle-Bot Slam!",
                     2.2
                 );
             }
@@ -2667,7 +2667,7 @@ public final class PlayingState implements GameState {
         drawCenteredText(g, "Q / ESC : Resume   R : Respawn", w / 2, y + 34, Palette.TEXT_CREAM);
         drawCenteredText(g, "F : Fire/Water   D : Tame/Vine", w / 2, y + 46, Palette.FIRE_GOLD);
         drawCenteredText(g, "Arrows : Move/Aim   SPACE : Jump", w / 2, y + 58, Palette.SPARKLE_GOLD);
-        drawCenteredText(g, "Mid-air Down : Ground Slam (Brick/Ice)", w / 2, y + 70, Palette.WATER_MINT);
+        drawCenteredText(g, "Beetle-Bot Mid-air Down : Ground Slam", w / 2, y + 70, Palette.WATER_MINT);
         drawCenteredText(g, "A : Switch Hero   S : Ride   W : Ally", w / 2, y + 82, Palette.TAME_PINK);
         drawCenteredText(g, "U : Upgrades   M : Sound   E : Map", w / 2, y + 93, Palette.TEXT_CORAL);
     }

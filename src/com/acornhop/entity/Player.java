@@ -12,7 +12,7 @@ import java.util.List;
 /**
  * Playable cozy woodland hero (Pip the Fox or Bramble the Frog).
  * Supports classic 2D Mario game-feel PLUS riding any tamed ally for unique abilities:
- *   - Riding Hopper Beetle  -> Double Jump!
+ *   - Riding Hopper Beetle  -> Double Jump & Ground Slam (smashes Bricks & Ice)!
  *   - Riding Winged Beetle  -> Free Flight!
  *   - Riding Water Spider   -> Walk & Skate across Water!
  */
@@ -123,6 +123,8 @@ public final class Player extends Entity {
             mountedAlly = null;
             airJumpsRemaining = 0;
             onWaterSurface = false;
+            groundSlamming = false;
+            slamStartupTimer = 0;
             if (hopUp) {
                 if (prev.getVariant() == Critter.Variant.HOPPER) {
                     double dir = facingLeft ? -1.0 : 1.0;
@@ -219,8 +221,8 @@ public final class Player extends Entity {
             carryHorizontal(standingBoulder.getDeltaX(), map);
         }
 
-        // 1. Mid-air Ground Slam trigger (press Down right after jumping!)
-        if (!isFlyingMount && !onGround && !groundSlamming && input.isDownJustPressed()) {
+        // 1. Mid-air Ground Slam trigger — exclusive bulky Beetle-Bot (HOPPER) mount ability!
+        if (isDoubleJumpMount && !onGround && !groundSlamming && input.isDownJustPressed()) {
             groundSlamming = true;
             slamStartupTimer = SLAM_STARTUP_DURATION;
             vx = 0;
@@ -228,7 +230,7 @@ public final class Player extends Entity {
             squashX = 1.26;
             squashY = 0.76;
         }
-        if (isFlyingMount) {
+        if (!isDoubleJumpMount) {
             groundSlamming = false;
             slamStartupTimer = 0;
         }
