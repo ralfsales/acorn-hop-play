@@ -563,7 +563,8 @@ public final class TileMap {
                 continue;
             }
             TileType under = grid[row + 1][fc];
-            if (under != TileType.GRASS && under != TileType.DIRT && under != TileType.STONE && under != TileType.OBSIDIAN) {
+            if (under != TileType.GRASS && under != TileType.DIRT && under != TileType.STONE
+                    && under != TileType.OBSIDIAN && under != TileType.MOSSY_LOG) {
                 continue;
             }
             Rectangle2D.Double cellRect = new Rectangle2D.Double(fc * TILE_SIZE, row * TILE_SIZE, TILE_SIZE, TILE_SIZE);

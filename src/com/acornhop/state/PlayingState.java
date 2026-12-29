@@ -628,8 +628,8 @@ public final class PlayingState implements GameState {
                 if (emerged) {
                     showBanner(
                         "Vapor Machine Sprouted Nearby!",
-                        "Search back or ahead in bushes — burn, Water [F], Fire [F]!",
-                        3.0
+                        "Search nearby platforms & peaks — burn bushes, Water [F], Fire [F]!",
+                        3.2
                     );
                 }
             }
@@ -1208,8 +1208,10 @@ public final class PlayingState implements GameState {
     }
 
     /**
-     * Picks a random reachable ground tile either BEFORE (4..15 cols left) or AHEAD (2..15 cols right)
-     * of the chamber's Iron-Bar doors, balanced 50/50 between backtracking and exploring ahead!
+     * Picks a random reachable platform tile across a broad reach (up to 34 tiles BEFORE or AHEAD
+     * of the chamber, across all elevations including mountain peaks and neighboring islands!).
+     * Strongly prioritizes spawning on a DIFFERENT platform from the chamber's own floor so players
+     * explore nearby islands, mountain ridges, or elevated ledges to find it!
      */
     private int[] pickRandomVaporSpawnLocation(int groupId, PuzzleSwitch boiler) {
         int vaultMinCol = boiler.getTileCol() + 1;
@@ -1229,37 +1231,89 @@ public final class PlayingState implements GameState {
         }
 
         int baseRow = boiler.getTileRow();
-        int minRow = Math.max(2, baseRow - 4);
-        int maxRow = Math.min(tileMap.getRows() - 2, baseRow + 2);
+        int minRow = 2;
+        int maxRow = tileMap.getRows() - 2;
 
-        List<int[]> beforeCandidates = new ArrayList<>();
-        List<int[]> aheadCandidates = new ArrayList<>();
-        collectVaporCandidates(beforeCandidates, vaultMinCol - 15, vaultMinCol - 4, minRow, maxRow, boiler);
-        collectVaporCandidates(aheadCandidates, vaultMaxCol + 2, vaultMaxCol + 15, minRow, maxRow, boiler);
+        List<int[]> otherBefore = new ArrayList<>();
+        List<int[]> otherAhead = new ArrayList<>();
+        List<int[]> sameBefore = new ArrayList<>();
+        List<int[]> sameAhead = new ArrayList<>();
 
-        if (!beforeCandidates.isEmpty() && !aheadCandidates.isEmpty()) {
-            List<int[]> pool = rng.nextBoolean() ? beforeCandidates : aheadCandidates;
+        collectVaporCandidates(otherBefore, sameBefore, vaultMinCol - 34, vaultMinCol - 4, minRow, maxRow, vaultMinCol, vaultMaxCol, baseRow, boiler);
+        collectVaporCandidates(otherAhead, sameAhead, vaultMaxCol + 2, vaultMaxCol + 34, minRow, maxRow, vaultMinCol, vaultMaxCol, baseRow, boiler);
+
+        // Prefer spawning on a DIFFERENT platform (another island, mountain peak, or elevated ledge), balanced 50/50 before vs ahead!
+        if (!otherBefore.isEmpty() && !otherAhead.isEmpty()) {
+            List<int[]> pool = rng.nextBoolean() ? otherBefore : otherAhead;
             return pool.get(rng.nextInt(pool.size()));
         }
-        if (!beforeCandidates.isEmpty()) {
-            return beforeCandidates.get(rng.nextInt(beforeCandidates.size()));
+        if (!otherBefore.isEmpty()) {
+            return otherBefore.get(rng.nextInt(otherBefore.size()));
         }
-        if (!aheadCandidates.isEmpty()) {
-            return aheadCandidates.get(rng.nextInt(aheadCandidates.size()));
+        if (!otherAhead.isEmpty()) {
+            return otherAhead.get(rng.nextInt(otherAhead.size()));
+        }
+        // Fallback: far spots on the chamber's own platform if no separate platform exists in range
+        if (!sameBefore.isEmpty() && !sameAhead.isEmpty()) {
+            List<int[]> pool = rng.nextBoolean() ? sameBefore : sameAhead;
+            return pool.get(rng.nextInt(pool.size()));
+        }
+        if (!sameBefore.isEmpty()) {
+            return sameBefore.get(rng.nextInt(sameBefore.size()));
+        }
+        if (!sameAhead.isEmpty()) {
+            return sameAhead.get(rng.nextInt(sameAhead.size()));
         }
         return new int[]{boiler.getTileCol(), boiler.getTileRow()};
     }
 
-    private void collectVaporCandidates(List<int[]> out, int minCol, int maxCol, int minRow, int maxRow, PuzzleSwitch self) {
+    private void collectVaporCandidates(
+        List<int[]> otherPlatformOut,
+        List<int[]> samePlatformOut,
+        int minCol,
+        int maxCol,
+        int minRow,
+        int maxRow,
+        int vaultMinCol,
+        int vaultMaxCol,
+        int baseRow,
+        PuzzleSwitch self
+    ) {
         int cStart = Math.max(1, minCol);
         int cEnd = Math.min(tileMap.getCols() - 2, maxCol);
         for (int c = cStart; c <= cEnd; c++) {
             for (int r = minRow; r <= maxRow; r++) {
-                if (isValidVaporSpawnCell(c, r, self)) {
-                    out.add(new int[]{c, r});
+                if (!isValidVaporSpawnCell(c, r, self)) {
+                    continue;
+                }
+                if (isOnSamePlatformAsChamber(c, r, vaultMinCol, vaultMaxCol, baseRow)) {
+                    samePlatformOut.add(new int[]{c, r});
+                } else {
+                    otherPlatformOut.add(new int[]{c, r});
                 }
             }
         }
+    }
+
+    /**
+     * Returns true iff tile (col, row) sits on the same uninterrupted flat ground platform as the chamber.
+     * Any tile at a different elevation (mountain peak, elevated ledge, upper/lower tier) OR separated
+     * by a water/void gap is considered a DIFFERENT platform!
+     */
+    private boolean isOnSamePlatformAsChamber(int col, int row, int vaultMinCol, int vaultMaxCol, int baseRow) {
+        if (row != baseRow) {
+            return false;
+        }
+        int floorRow = baseRow + 1;
+        int start = (col < vaultMinCol) ? col : (vaultMaxCol + 1);
+        int end = (col < vaultMinCol) ? (vaultMinCol - 1) : col;
+        for (int c = start; c <= end; c++) {
+            com.acornhop.world.TileType t = tileMap.getTile(c, floorRow);
+            if (!t.isSolid()) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private boolean isValidVaporSpawnCell(int col, int row, PuzzleSwitch self) {
@@ -1270,17 +1324,26 @@ public final class PlayingState implements GameState {
             return false;
         }
         com.acornhop.world.TileType under = tileMap.getTile(col, row + 1);
-        if (under != com.acornhop.world.TileType.GRASS
-                && under != com.acornhop.world.TileType.DIRT
-                && under != com.acornhop.world.TileType.STONE
-                && under != com.acornhop.world.TileType.OBSIDIAN) {
+        boolean solidGround = (under == com.acornhop.world.TileType.GRASS
+            || under == com.acornhop.world.TileType.DIRT
+            || under == com.acornhop.world.TileType.STONE
+            || under == com.acornhop.world.TileType.OBSIDIAN);
+        boolean wideMossyPlatform = (under == com.acornhop.world.TileType.MOSSY_LOG
+            && tileMap.getTile(col - 1, row + 1) == com.acornhop.world.TileType.MOSSY_LOG
+            && tileMap.getTile(col + 1, row + 1) == com.acornhop.world.TileType.MOSSY_LOG);
+        if (!solidGround && !wideMossyPlatform) {
             return false;
         }
         // Avoid sealed shafts (iron walls/grates on both left and right)
         com.acornhop.world.TileType leftTile = tileMap.getTile(col - 1, row);
         com.acornhop.world.TileType rightTile = tileMap.getTile(col + 1, row);
-        if ((leftTile == com.acornhop.world.TileType.IRON || leftTile == com.acornhop.world.TileType.IRON_GRATE)
-                && (rightTile == com.acornhop.world.TileType.IRON || rightTile == com.acornhop.world.TileType.IRON_GRATE)) {
+        boolean leftIron = (leftTile == com.acornhop.world.TileType.IRON
+            || leftTile == com.acornhop.world.TileType.VINED_IRON
+            || leftTile == com.acornhop.world.TileType.IRON_GRATE);
+        boolean rightIron = (rightTile == com.acornhop.world.TileType.IRON
+            || rightTile == com.acornhop.world.TileType.VINED_IRON
+            || rightTile == com.acornhop.world.TileType.IRON_GRATE);
+        if (leftIron && rightIron) {
             return false;
         }
         // Never spawn inside or directly on the roof/doors of ANY Iron-Bar Vault
