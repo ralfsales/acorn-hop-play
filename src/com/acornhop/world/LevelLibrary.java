@@ -658,8 +658,8 @@ public final class LevelLibrary {
         base.put(81, 7, 'M');
         base.put(79, 10, 'U');
 
-        // High Island 3 (85..110, row 7): Twin Ally Weight Plates -> Vault #3
-        base.island(85, 110, 7, 8);
+        // High Island 3 (86..110, row 7): Twin Ally Weight Plates -> Vault #3 (Waterfall spills off left lip!)
+        base.island(86, 110, 7, 8);
         base.put(86, 6, 'T');
         base.put(88, 6, 'B');
         base.put(92, 6, '_');
@@ -736,9 +736,34 @@ public final class LevelLibrary {
         b.putIfAir(123, 12, 'B');
         b.putIfAir(128, 12, 'R');
 
+        // Secret Waterfall & Hidden Under-Island Cave Tunnel beneath High Island 3 (cols 74..110)!
+        //   - Sea-rock approach islet (75..76) + return mossy step (74..75, row 15) lead toward the Waterfall (84..85).
+        //   - A nearby wild Wing-Bot ('E' at 75,11) flutters over the approach — tame a Wing-Bot (glows in the dark!)
+        //     to illuminate a 4-tile radius through the tunnel; otherwise ONLY the cave entrance is illuminated!
+        b.island(75, 76, 17, 19);
+        b.ledge(74, 75, 15);
+        b.putIfAir(75, 16, 'A');
+        b.putIfAir(75, 11, 'E');
+        // Unbroken 2-tile-wide Waterfall curtain pouring off High Island 3 straight into the ocean!
+        b.fillRect(84, 13, 85, 16, '&');
+        // Shadowed sea-cave tunnel (cols 86..108, rows 15..16) sealed on the east by solid cliff (cols 109..110)!
+        b.fillRect(86, 15, 108, 16, ',');
+        b.fillRect(109, 15, 110, 19, 'D');
+        // Interior cavern ledges (91..96 and 102..108) separated by an inner water channel (97..101)
+        b.island(91, 96, 17, 19);
+        b.put(92, 16, 'A');
+        b.put(94, 16, 'N');
+        b.put(95, 16, 'A');
+        b.island(102, 108, 17, 19);
+        b.put(103, 16, 'R');
+        b.put(104, 16, 'A');
+        b.put(105, 16, 'F');
+        b.put(106, 16, 'T');
+        b.put(107, 16, 'A');
+
         return new LevelData(
             "1-6  Skyward Shoals",
-            "Glide across shoals or climb the Cloudbreak Peaks!",
+            "Glide across shoals, scale peaks & freeze into the Waterfall Cave!",
             LevelData.Theme.LAGOON,
             b.toRows()
         );

@@ -11,6 +11,8 @@ public enum TileType {
     VINED_STONE(true, false, false, false),
     MOSSY_LOG(false, true, false, false),
     WATER(false, false, true, false),
+    WATERFALL(false, false, false, false, true),
+    CAVE_BG(false, false, false, false, true),
     ICE(true, false, false, false),
     BUSH(true, false, false, false),
     BURNING_BUSH(true, false, false, true),

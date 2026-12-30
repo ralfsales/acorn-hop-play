@@ -45,6 +45,8 @@ public final class PlayingState implements GameState {
     private static final Font HUD_FONT = new Font(Font.MONOSPACED, Font.BOLD, 9);
     private static final Font BANNER_FONT = new Font(Font.MONOSPACED, Font.BOLD, 12);
     private static final Font SMALL_FONT = new Font(Font.MONOSPACED, Font.PLAIN, 8);
+    private static final Font PAUSE_LABEL_FONT = new Font(Font.MONOSPACED, Font.BOLD, 7);
+    private static final Font PAUSE_BODY_FONT = new Font(Font.MONOSPACED, Font.PLAIN, 7);
 
     private static final double FIRE_COOLDOWN = 0.36;
     private static final double TAME_COOLDOWN = 0.42;
@@ -59,7 +61,7 @@ public final class PlayingState implements GameState {
         new TutorialHint(5,   "Move & Jump",                  "Arrows: move · SPACE: jump (clears 2 blocks!)"),
         new TutorialHint(19,  "Fox Fireball [F]",             "Tap F: arc · Hold F: straight · Up+F: burn bushes!"),
         new TutorialHint(31,  "Tame Beetle-Bot [D]",          "Hit Beetle-Bot 3x with [D] to tame · 2nd slot in [U]!"),
-        new TutorialHint(41,  "Beetle-Bot Slam [SPACE->DOWN]", "Ride Beetle-Bot [S], jump & tap DOWN to smash Bricks!"),
+        new TutorialHint(41,  "Beetle-Bot Slam [Jump + DOWN]", "Ride Beetle-Bot [S]: Jump + DOWN to smash Bricks!"),
         new TutorialHint(78,  "Beetle-Bot — Double Jump [S]",  "While riding Beetle-Bot, press SPACE mid-air = 2x Jump!"),
         new TutorialHint(102, "Ride Wing-Bot [S] — Flight",   "Tame Wing-Bot & press S · UP/SPACE to fly & hover!"),
         new TutorialHint(128, "Bramble's Cozy Cabin Ahead!",  "Walk up to meet Bramble the Frog at the Cabin!")
@@ -155,6 +157,7 @@ public final class PlayingState implements GameState {
     private double chimneyTimer;
     private double frogAnimTime;
     private int nextTutorialHintIndex;
+    private boolean wasInHiddenCave;
 
     public PlayingState(GameContext ctx) {
         this(ctx, 0);
@@ -184,6 +187,7 @@ public final class PlayingState implements GameState {
             ctx.setHeroKind(SpriteBank.HeroKind.FOX);
         }
         this.nextTutorialHintIndex = 0;
+        this.wasInHiddenCave = false;
         this.tileMap = new TileMap(data);
         this.respawnPoint = tileMap.getSpawnPoint();
         this.lastVisitedPole = null;
@@ -526,6 +530,17 @@ public final class PlayingState implements GameState {
                 showBanner(hint.title(), hint.subtitle(), 3.6);
             }
         }
+
+        // Hidden waterfall cave hint: without a tamed Wing-Bot (Fly-Beetle), only the cave entrance is lit!
+        boolean inHiddenCave = tileMap.isHeroAtOrInsideHiddenCave(player.getCenterX(), player.getCenterY());
+        if (inHiddenCave && !wasInHiddenCave && !hasTamedFlyer()) {
+            showBanner(
+                "Dark Waterfall Cave!",
+                "Only the entrance is lit — tame a Wing-Bot to glow in the dark!",
+                3.4
+            );
+        }
+        wasInHiddenCave = inHiddenCave;
 
         if (bannerTimer > 0) {
             bannerTimer = Math.max(0, bannerTimer - dt);
@@ -917,7 +932,7 @@ public final class PlayingState implements GameState {
                 camera.triggerShake(1.4, 0.10);
                 Particle.spawnLeaves(particles, rng, beetle.getCenterX(), beetle.getCenterY(), 10);
                 maybeDropFromDefeatedFoe(beetle.getX(), beetle.getY());
-            } else if (!beetle.isVineWrapped() && !player.isInvulnerable()) {
+            } else if (!beetle.isVineWrapped() && !beetle.isInReleaseGrace() && !player.isInvulnerable()) {
                 // Vine-wrapped foes are safely immobilized and cannot hurt you!
                 // Lose hearts first; only on the LAST heart revive in a tamed ally's place (or spend 1 Life)!
                 if (player.takeCozyBump(beetle.getCenterX())) {
@@ -1089,8 +1104,8 @@ public final class PlayingState implements GameState {
     }
 
     /**
-     * Releases the currently mounted (or active/lead) tamed ally back into the wild with [E],
-     * immediately freeing an Ally Slot so Pip can tame a different Robo-Bug!
+     * Releases the currently mounted (or active/lead) tamed ally back into the map as a wild foe
+     * with [E], immediately freeing its Ally Slot while letting you re-tame or battle it!
      */
     private void handleReleaseAlly() {
         List<Critter> allies = getActiveAllies();
@@ -1101,8 +1116,9 @@ public final class PlayingState implements GameState {
         }
 
         Critter target;
-        if (player.isMounted()) {
-            target = player.dismount(false);
+        boolean wasMounted = player.isMounted();
+        if (wasMounted) {
+            target = player.dismount(true);
         } else if (preferredAlly != null && preferredAlly.isActive() && preferredAlly.isTamed()) {
             target = preferredAlly;
         } else {
@@ -1112,21 +1128,22 @@ public final class PlayingState implements GameState {
         if (target == null) {
             return;
         }
+        boolean hopRight = wasMounted
+            ? !player.isFacingLeft()
+            : (target.getCenterX() >= player.getCenterX());
+        target.releaseToWild(hopRight);
+
         double tx = target.getCenterX();
         double ty = target.getCenterY();
-        target.unpark();
-        target.setMounted(false);
-        target.setActive(false);
-
         List<Critter> remaining = getActiveAllies();
         preferredAlly = remaining.isEmpty() ? null : remaining.get(0);
 
         ctx.sound().playAcorn();
-        Particle.spawnSparkles(particles, rng, tx, ty, Palette.TAME_PINK, 12);
-        Particle.spawnLeaves(particles, rng, tx, ty, 10);
+        Particle.spawnSparkles(particles, rng, tx, ty, Palette.TAME_PINK, 10);
+        Particle.spawnLeaves(particles, rng, tx, ty, 8);
         showBanner(
-            "Released " + target.getVariant().displayName() + "!",
-            "Ally slot freed (" + remaining.size() + "/" + ctx.maxAllySlots() + ") — ready to tame a new ally!",
+            "Released " + target.getVariant().displayName() + " to Wild!",
+            "Slot freed (" + remaining.size() + "/" + ctx.maxAllySlots() + ") — tame back [D] or defeat it!",
             2.2
         );
     }
@@ -1530,8 +1547,8 @@ public final class PlayingState implements GameState {
             ctx.sound().playMount();
             Particle.spawnSparkles(particles, rng, ally.getCenterX(), ally.getCenterY(), Palette.TAME_PINK, 10);
             String abilityTip = switch (ally.getVariant()) {
-                case HOPPER -> "SPACE mid-air: 2x Jump · Mid-air DOWN: Ground Slam!";
-                case FLYER -> "Hold UP or SPACE to Fly, DOWN to descend!";
+                case HOPPER -> "Jump + DOWN: Ground Slam (any jump) · SPACE in air: 2x Jump!";
+                case FLYER -> "Hold UP or SPACE to Fly · Passive: Glows in dark caves!";
                 case WATER_STRIDER -> "Glide & skate safely right across the water!";
             };
             showBanner("Riding " + ally.getVariant().displayName() + "!", abilityTip, 2.0);
@@ -1573,7 +1590,7 @@ public final class PlayingState implements GameState {
             // 2. Wild foe attacks an unmounted tamed ally (allies only take combat damage when a foe attacks us!)
             if (!ally.isDamageInvulnerable()) {
                 for (Critter foe : critters) {
-                    if (foe == ally || !foe.isActive() || foe.isTamed() || foe.isVineWrapped()) {
+                    if (foe == ally || !foe.isActive() || foe.isTamed() || foe.isVineWrapped() || foe.isInReleaseGrace()) {
                         continue;
                     }
                     if (ally.intersects(foe)) {
@@ -2465,6 +2482,13 @@ public final class PlayingState implements GameState {
 
         player.render(g, ctx.sprites(), ctx.sprites().hero(ctx.heroKind()), camX, camY);
 
+        // Foreground hidden-cave visibility mask (4-tile radius with tamed Wing-Bot, entrance-only otherwise) + waterfall curtains!
+        tileMap.renderForeground(
+            g, ctx.sprites(), camX, camY, w, h,
+            player.getCenterX(), player.getCenterY(),
+            hasTamedFlyer()
+        );
+
         // Subtle glowing charge glint in aimed direction (Left/Right/Up/Down) while holding
         if (chargingPrimary || chargingVine) {
             boolean left = player.isFacingLeft();
@@ -2693,29 +2717,109 @@ public final class PlayingState implements GameState {
     }
 
     private void renderPauseOverlay(Graphics2D g, int w, int h) {
-        g.setColor(new Color(20, 14, 28, 165));
+        g.setColor(new Color(18, 12, 26, 180));
         g.fillRect(0, 0, w, h);
 
-        int boxW = 228;
-        int boxH = 98;
+        int boxW = 374;
+        int boxH = 200;
         int x = (w - boxW) / 2;
         int y = (h - boxH) / 2;
 
-        g.setColor(Palette.UI_BG);
-        g.fillRoundRect(x, y, boxW, boxH, 8, 8);
+        g.setColor(new Color(34, 22, 46, 238));
+        g.fillRoundRect(x, y, boxW, boxH, 9, 9);
         g.setColor(Palette.UI_BORDER);
-        g.drawRoundRect(x, y, boxW, boxH, 8, 8);
+        g.drawRoundRect(x, y, boxW, boxH, 9, 9);
 
+        // Header
         g.setFont(BANNER_FONT);
-        drawCenteredText(g, "PAUSED", w / 2, y + 19, Palette.TEXT_GOLD);
+        drawCenteredText(g, "PAUSED", w / 2, y + 15, Palette.TEXT_GOLD);
+        g.setColor(new Color(255, 224, 130, 95));
+        g.drawLine(x + 10, y + 20, x + boxW - 10, y + 20);
 
-        g.setFont(SMALL_FONT);
-        drawCenteredText(g, "Q / ESC : Resume   R : Respawn", w / 2, y + 34, Palette.TEXT_CREAM);
-        drawCenteredText(g, "F : Fire/Water   D : Tame/Vine", w / 2, y + 46, Palette.FIRE_GOLD);
-        drawCenteredText(g, "Arrows : Move/Aim   SPACE : Jump", w / 2, y + 58, Palette.SPARKLE_GOLD);
-        drawCenteredText(g, "Beetle-Bot Mid-air Down : Ground Slam", w / 2, y + 70, Palette.WATER_MINT);
-        drawCenteredText(g, "A : Hero  S : Ride  W : Cycle  E : Release", w / 2, y + 82, Palette.TAME_PINK);
-        drawCenteredText(g, "U : Upgrades  M : Sound  E (Paused) : Map", w / 2, y + 93, Palette.TEXT_CORAL);
+        // Section 1: Controls (Movement, Attacks F/D, Hero & Ally keys A/S/W/E)
+        int lx = x + 12;
+        int ty = y + 30;
+        int lineStep = 10;
+        Color brightGreen = new Color(0x8CF279);
+
+        g.setFont(PAUSE_LABEL_FONT);
+        drawShadowText(g, "CONTROLS", lx, ty, Palette.TEXT_GOLD);
+        ty += 10;
+
+        g.setFont(PAUSE_BODY_FONT);
+        drawShadowText(g, "Arrows : Move & Aim (Up/Down)      SPACE : Jump", lx, ty, Palette.SPARKLE_GOLD);
+        ty += lineStep;
+        drawShadowText(g, "F : Fox Fireball / Frog Water Shot (Tap: arc, Hold: straight)", lx, ty, Palette.FIRE_GOLD);
+        ty += lineStep;
+        drawShadowText(g, "D : Fox Tame Orb (3x) or Feed Acorn / Frog Grass Vine Shot", lx, ty, brightGreen);
+        ty += lineStep + 2;
+        drawShadowText(g, "A : Switch Hero (Pip the Fox <-> Bramble the Frog)", lx, ty, Palette.TEXT_CREAM);
+        ty += lineStep;
+        drawShadowText(g, "S : Ride / Dismount your active Ally to use its ability", lx, ty, Palette.TAME_PINK);
+        ty += lineStep;
+        drawShadowText(g, "W : Cycle between Allies (or park Ally onto a Weight Plate)", lx, ty, Palette.TEXT_VIOLET);
+        ty += lineStep;
+        drawShadowText(g, "E : Release active Ally back into the wild (frees Ally slot)", lx, ty, Palette.TEXT_MINT);
+
+        // Section 2: Tamed Allies & Abilities panel (with live pixel-art sprites!)
+        int allyPanelY = ty + 6;
+        int allyPanelH = 65;
+        g.setColor(new Color(48, 32, 64, 210));
+        g.fillRoundRect(x + 9, allyPanelY, boxW - 18, allyPanelH, 6, 6);
+        g.setColor(new Color(255, 224, 130, 85));
+        g.drawRoundRect(x + 9, allyPanelY, boxW - 18, allyPanelH, 6, 6);
+
+        g.setFont(PAUSE_LABEL_FONT);
+        drawShadowText(g, "ALLIES & ABILITIES  (Tame with [D] as Fox, Ride with [S])", lx + 2, allyPanelY + 10, Palette.TEXT_GOLD);
+
+        boolean alt = ((int) (frogAnimTime * 5.0) % 2) == 1;
+        var beetleSpr = alt ? ctx.sprites().beetleTamed1 : ctx.sprites().beetleTamed0;
+        var flyerSpr = alt ? ctx.sprites().flyBeetleTamed1 : ctx.sprites().flyBeetleTamed0;
+        var striderSpr = alt ? ctx.sprites().waterSpiderTamed1 : ctx.sprites().waterSpiderTamed0;
+
+        int row1Y = allyPanelY + 14;
+        int rowStep = 17;
+        int spriteX = x + 14;
+        int nameX = x + 34;
+        int descX = x + 90;
+
+        // Beetle-Bot
+        g.drawImage(beetleSpr.image(false), spriteX, row1Y, 15, 13, null);
+        g.setFont(PAUSE_LABEL_FONT);
+        drawShadowText(g, "Beetle-Bot", nameX, row1Y + 9, brightGreen);
+        g.setFont(PAUSE_BODY_FONT);
+        drawShadowText(g, "Jump + DOWN: Slam Brick/Ice · SPACE in air: 2x Jump", descX, row1Y + 9, Palette.TEXT_CREAM);
+
+        // Wing-Bot
+        int row2Y = row1Y + rowStep;
+        g.drawImage(flyerSpr.image(false), spriteX, row2Y, 15, 13, null);
+        g.setFont(PAUSE_LABEL_FONT);
+        drawShadowText(g, "Wing-Bot", nameX, row2Y + 9, Palette.TEXT_VIOLET);
+        g.setFont(PAUSE_BODY_FONT);
+        drawShadowText(g, "Hold UP/SPACE: Fly (hovers) · Passive: Glows in dark caves", descX, row2Y + 9, Palette.TEXT_CREAM);
+
+        // Strider-Bot
+        int row3Y = row2Y + rowStep;
+        g.drawImage(striderSpr.image(false), spriteX, row3Y, 15, 13, null);
+        g.setFont(PAUSE_LABEL_FONT);
+        drawShadowText(g, "Strider-Bot", nameX, row3Y + 9, Palette.WATER_SPLASH);
+        g.setFont(PAUSE_BODY_FONT);
+        drawShadowText(g, "Walk/Skate on Water · Hold F/D moving: Element Trail", descX, row3Y + 9, Palette.TEXT_CREAM);
+
+        // Section 3: Menu & Pause Shortcuts footer
+        int footY = allyPanelY + allyPanelH + 11;
+        g.setFont(PAUSE_BODY_FONT);
+        drawCenteredText(g, "E (while Paused) : Back to World Map    U : Open Upgrades Menu", w / 2, footY, Palette.TEXT_GOLD);
+        drawCenteredText(g, "Q / ESC : Resume Game     R : Respawn at Pole     M : Mute Sound", w / 2, footY + 10, Palette.TEXT_CORAL);
+    }
+
+    private boolean hasTamedFlyer() {
+        for (Critter c : critters) {
+            if (c.isActive() && c.isTamed() && c.getVariant() == Critter.Variant.FLYER) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static void drawShadowText(Graphics2D g, String text, int x, int y, Color color) {

@@ -13,14 +13,14 @@ import java.util.List;
 /**
  * Cozy woodland Ally/Foe critter in three rideable variants:
  *  - HOPPER:        Jumping Moss-Beetle  -> Mount ability: Double Jump & Ground Slam!
- *  - FLYER:         Winged Flying Beetle -> Mount ability: Free Flight!
+ *  - FLYER:         Winged Flying Beetle -> Mount ability: Free Flight + Secondary: Glows in the Dark!
  *  - WATER_STRIDER: Pond Water Spider    -> Mount ability: Walk & Skate over Water!
  */
 public final class Critter extends Entity {
 
     public enum Variant {
         HOPPER("Beetle-Bot", "2xJump+Slam"),
-        FLYER("Wing-Bot", "Fly"),
+        FLYER("Wing-Bot", "Fly+Glow"),
         WATER_STRIDER("Strider-Bot", "Water");
 
         private final String displayName;
@@ -69,12 +69,13 @@ public final class Critter extends Entity {
 
     private final Variant variant;
     private final ElementType element;
-    private final double startX;
-    private final double startY;
+    private double startX;
+    private double startY;
     private boolean movingLeft = true;
     private boolean onGround;
     private double animTime;
     private double wildHopTimer;
+    private double releaseGraceTimer;
 
     public record AllyDamageResult(boolean tookDamage, double damageTaken, boolean typeAdvantage, boolean defeated) {
         public static final AllyDamageResult NONE = new AllyDamageResult(false, 0.0, false, false);
@@ -223,6 +224,41 @@ public final class Critter extends Entity {
 
     public void unpark() {
         this.parkedOnPlate = false;
+    }
+
+    /**
+     * Releases a tamed ally back into the map as an active wild foe right where it stands,
+     * with a brief grace window so it never unfairly bumps the hero on the release frame.
+     * The hero can immediately re-tame it with [D] or defeat it like any other foe!
+     */
+    public void releaseToWild(boolean hopRight) {
+        this.tamed = false;
+        this.mounted = false;
+        this.parkedOnPlate = false;
+        this.tameProgress = 0;
+        this.hp = MAX_WILD_HP;
+        this.pendingTarget = null;
+        this.battleCooldown = 0;
+        this.engageDelayTimer = 0;
+        this.vineTrapTimer = 0;
+        this.happyChirpTimer = 0;
+        this.tameFlashTimer = 0.25;
+        this.releaseGraceTimer = 1.15;
+        this.movingLeft = !hopRight;
+        this.startX = this.x;
+        this.startY = this.y;
+        this.vx = hopRight ? 46.0 : -46.0;
+        if (variant != Variant.FLYER) {
+            this.vy = -120.0;
+            this.onGround = false;
+        } else {
+            this.vy = 0;
+        }
+    }
+
+    /** Brief grace period right after releasing an ally so it doesn't hurt the hero on the same frame. */
+    public boolean isInReleaseGrace() {
+        return releaseGraceTimer > 0;
     }
 
     /** Snaps a tamed ally cleanly next to or beneath the hero when switching allies with [W]. */
@@ -419,6 +455,7 @@ public final class Critter extends Entity {
         if (happyChirpTimer > 0) happyChirpTimer = Math.max(0, happyChirpTimer - dt);
         if (allyDamageInvuln > 0) allyDamageInvuln = Math.max(0, allyDamageInvuln - dt);
         if (battleCooldown > 0) battleCooldown = Math.max(0, battleCooldown - dt);
+        if (releaseGraceTimer > 0) releaseGraceTimer = Math.max(0, releaseGraceTimer - dt);
 
         if (vineTrapTimer > 0) {
             vineTrapTimer = Math.max(0, vineTrapTimer - dt);

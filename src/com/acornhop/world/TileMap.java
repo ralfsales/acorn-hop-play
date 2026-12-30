@@ -57,8 +57,13 @@ public final class TileMap {
     private final LevelData levelData;
     private final TileType[][] grid;
     private final boolean[][] originallyWater;
+    private final boolean[][] hiddenCaveArea;
     private final int cols;
     private final int rows;
+    private boolean hasHiddenCave;
+    private boolean hasCaveEntrance;
+    private double caveEntranceX;
+    private double caveEntranceY;
 
     private final Point2D.Double spawnPoint = new Point2D.Double(32, 128);
     private Rectangle2D.Double goalBounds = new Rectangle2D.Double(0, 0, 32, 32);
@@ -91,6 +96,7 @@ public final class TileMap {
         this.cols = maxCols;
         this.grid = new TileType[rows][cols];
         this.originallyWater = new boolean[rows][cols];
+        this.hiddenCaveArea = new boolean[rows][cols];
 
         for (int r = 0; r < rows; r++) {
             String line = lines[r];
@@ -101,6 +107,7 @@ public final class TileMap {
         }
         buildPuzzleGates();
         linkPuzzleSwitchesToVaults();
+        fillCaveWallBehindEntities();
         extendWindZonesToSky();
         buildWindZones();
 
@@ -162,6 +169,72 @@ public final class TileMap {
                 }
             }
         }
+    }
+
+    /**
+     * Ensures tunnel entities/collectibles inherit the cave backdrop directly above them,
+     * and marks the entire hidden cave footprint (interior + floor beneath) so it stays
+     * concealed as a solid cliff wall until the hero reaches the last tile under the waterfall!
+     */
+    private void fillCaveWallBehindEntities() {
+        for (int r = 1; r < rows; r++) {
+            for (int c = 0; c < cols; c++) {
+                if (grid[r][c] == TileType.AIR && grid[r - 1][c] == TileType.CAVE_BG) {
+                    grid[r][c] = TileType.CAVE_BG;
+                }
+            }
+        }
+        double entranceSumX = 0.0;
+        double entranceSumY = 0.0;
+        int entranceCount = 0;
+        for (int r = 0; r < rows; r++) {
+            for (int c = 0; c < cols; c++) {
+                if (grid[r][c] == TileType.CAVE_BG) {
+                    hasHiddenCave = true;
+                    hiddenCaveArea[r][c] = true;
+                    if (getTile(c - 1, r) == TileType.WATERFALL) {
+                        entranceSumX += c * TILE_SIZE;
+                        entranceSumY += (r + 0.5) * TILE_SIZE;
+                        entranceCount++;
+                    } else if (getTile(c + 1, r) == TileType.WATERFALL) {
+                        entranceSumX += (c + 1) * TILE_SIZE;
+                        entranceSumY += (r + 0.5) * TILE_SIZE;
+                        entranceCount++;
+                    }
+                    // Also mask the cavern floor/ocean strip directly underneath the tunnel from outside view!
+                    for (int br = r + 1; br < rows; br++) {
+                        hiddenCaveArea[br][c] = true;
+                    }
+                }
+            }
+        }
+        if (entranceCount > 0) {
+            hasCaveEntrance = true;
+            caveEntranceX = entranceSumX / entranceCount;
+            caveEntranceY = entranceSumY / entranceCount;
+        }
+    }
+
+    /**
+     * Returns true iff the hero is inside a hidden waterfall tunnel OR standing on the exact
+     * last waterfall tile directly touching the tunnel mouth!
+     */
+    public boolean isHeroAtOrInsideHiddenCave(double heroCenterX, double heroCenterY) {
+        if (!hasHiddenCave) {
+            return false;
+        }
+        int hc = (int) Math.floor(heroCenterX / TILE_SIZE);
+        int hr = (int) Math.floor(heroCenterY / TILE_SIZE);
+        if (hr < 0 || hr >= rows || hc < 0 || hc >= cols) {
+            return false;
+        }
+        if (grid[hr][hc] == TileType.CAVE_BG) {
+            return true;
+        }
+        if (grid[hr][hc] == TileType.WATERFALL) {
+            return getTile(hc + 1, hr) == TileType.CAVE_BG || getTile(hc - 1, hr) == TileType.CAVE_BG;
+        }
+        return false;
     }
 
     /**
@@ -266,6 +339,8 @@ public final class TileMap {
             case 'b' -> TileType.WIND_BACK_DOWN;
             case '=' -> TileType.MOSSY_LOG;
             case '~' -> TileType.WATER;
+            case '&' -> TileType.WATERFALL;
+            case ',' -> TileType.CAVE_BG;
             case 'I' -> TileType.ICE;
             case 'V' -> TileType.BUSH;
             case 'X' -> TileType.FIRE_HAZARD;
@@ -915,16 +990,254 @@ public final class TileMap {
                     case IRON -> sprites.tileIron;
                     case VINED_IRON -> sprites.tileVinedIron;
                     case IRON_GRATE -> sprites.tileIronGrate;
-                    case WIND_DOWN, WIND_LEFT, WIND_BACK_DOWN, AIR -> null;
+                    case WATERFALL, CAVE_BG, WIND_DOWN, WIND_LEFT, WIND_BACK_DOWN, AIR -> null;
                 };
                 if (sprite != null) {
                     g.drawImage(sprite.image(), c * TILE_SIZE - camX, r * TILE_SIZE - camY, null);
+                } else if (tile == TileType.CAVE_BG) {
+                    renderCaveBackdropTile(g, c, r, c * TILE_SIZE - camX, r * TILE_SIZE - camY);
                 }
             }
         }
 
         // Seamless organic curvy air-current streamlines (zero boxy tiles!)
         renderWindZones(g, camX, camY, viewW, viewH);
+    }
+
+    /** Renders a cozy shadowed rocky sea-cavern back wall behind hidden waterfall tunnels. */
+    private void renderCaveBackdropTile(Graphics2D g, int col, int row, int sx, int sy) {
+        g.setColor(new Color(28, 36, 52, 232));
+        g.fillRect(sx, sy, TILE_SIZE, TILE_SIZE);
+        // Subtle pixel-art stone brick texture inside the cavern
+        g.setColor(new Color(42, 54, 74, 210));
+        int off = (row % 2 == 0) ? 0 : 4;
+        g.fillRect(sx + ((1 + off) % 12), sy + 2, 6, 5);
+        g.fillRect(sx + ((9 + off) % 12), sy + 9, 6, 5);
+        g.setColor(new Color(20, 26, 40, 215));
+        g.fillRect(sx, sy + 7, TILE_SIZE, 1);
+        g.fillRect(sx, sy + 15, TILE_SIZE, 1);
+        // Soft ceiling shadow directly under the cave roof
+        if (getTile(col, row - 1).isSolid()) {
+            g.setColor(new Color(14, 18, 30, 165));
+            g.fillRect(sx, sy, TILE_SIZE, 3);
+        }
+        // Subtle damp mossy stalactite accent every few columns
+        if ((col + row) % 3 == 0 && getTile(col, row - 1).isSolid()) {
+            g.setColor(new Color(46, 120, 88, 175));
+            g.fillRect(sx + 5, sy, 3, 2);
+            g.fillRect(sx + 6, sy + 2, 1, 2);
+        }
+    }
+
+    /**
+     * Foreground pass rendered in front of entities & the hero:
+     *  1. Conceals hidden waterfall tunnels behind a natural rocky cliff facade until the hero
+     *     reaches the last tile under the waterfall. Once discovered:
+     *       - WITH a tamed Wing-Bot (Fly-Beetle, glows in the dark): reveals a 4-tile radius around the hero!
+     *       - WITHOUT a tamed Wing-Bot: illuminates ONLY the entrance of the cave!
+     *  2. Renders shimmering Waterfall curtains ('&') in front of the entrance and hero!
+     */
+    public void renderForeground(
+        Graphics2D g,
+        SpriteBank sprites,
+        int camX,
+        int camY,
+        int viewW,
+        int viewH,
+        double heroCenterX,
+        double heroCenterY,
+        boolean hasTamedFlyer
+    ) {
+        int startCol = Math.max(0, camX / TILE_SIZE - 1);
+        int endCol = Math.min(cols - 1, (camX + viewW) / TILE_SIZE + 1);
+        int startRow = Math.max(0, camY / TILE_SIZE - 1);
+        int endRow = Math.min(rows - 1, (camY + viewH) / TILE_SIZE + 1);
+
+        if (hasHiddenCave) {
+            renderHiddenCaveMask(
+                g, sprites, startCol, endCol, startRow, endRow, camX, camY,
+                heroCenterX, heroCenterY, hasTamedFlyer
+            );
+        }
+
+        for (int r = startRow; r <= endRow; r++) {
+            for (int c = startCol; c <= endCol; c++) {
+                if (grid[r][c] == TileType.WATERFALL) {
+                    renderWaterfallTile(g, c, r, c * TILE_SIZE - camX, r * TILE_SIZE - camY);
+                }
+            }
+        }
+    }
+
+    private void renderHiddenCaveMask(
+        Graphics2D g,
+        SpriteBank sprites,
+        int startCol,
+        int endCol,
+        int startRow,
+        int endRow,
+        int camX,
+        int camY,
+        double heroCenterX,
+        double heroCenterY,
+        boolean hasTamedFlyer
+    ) {
+        boolean revealed = isHeroAtOrInsideHiddenCave(heroCenterX, heroCenterY);
+        if (!revealed) {
+            // Outside the waterfall: render solid-looking natural dirt cliff facade so the tunnel is completely hidden!
+            for (int r = startRow; r <= endRow; r++) {
+                for (int c = startCol; c <= endCol; c++) {
+                    if (hiddenCaveArea[r][c]) {
+                        g.drawImage(sprites.tileDirt.image(), c * TILE_SIZE - camX, r * TILE_SIZE - camY, null);
+                    }
+                }
+            }
+            return;
+        }
+
+        // Dynamic 4-tile (64px) visibility radius around the hero ONLY when a tamed Wing-Bot (Fly-Beetle)
+        // is in your squad to glow in the dark! Otherwise, ONLY the cave entrance mouth is illuminated!
+        double lightX;
+        double lightY;
+        double radiusPx;
+        double innerFadeR;
+        double innerMidR;
+        if (hasTamedFlyer) {
+            lightX = heroCenterX - camX;
+            lightY = heroCenterY - camY;
+            radiusPx = 4.0 * TILE_SIZE;
+            innerFadeR = 3.25 * TILE_SIZE;
+            innerMidR = 2.65 * TILE_SIZE;
+        } else {
+            lightX = (hasCaveEntrance ? caveEntranceX : heroCenterX) - camX;
+            lightY = (hasCaveEntrance ? caveEntranceY : heroCenterY) - camY;
+            radiusPx = 2.75 * TILE_SIZE;
+            innerFadeR = 2.10 * TILE_SIZE;
+            innerMidR = 1.55 * TILE_SIZE;
+        }
+
+        java.awt.geom.Area caveRegion = new java.awt.geom.Area();
+        for (int r = startRow; r <= endRow; r++) {
+            for (int c = startCol; c <= endCol; c++) {
+                if (hiddenCaveArea[r][c]) {
+                    caveRegion.add(new java.awt.geom.Area(
+                        new Rectangle2D.Double(c * TILE_SIZE - camX, r * TILE_SIZE - camY, TILE_SIZE, TILE_SIZE)
+                    ));
+                }
+            }
+        }
+        if (caveRegion.isEmpty()) {
+            return;
+        }
+
+        java.awt.Shape prevClip = g.getClip();
+
+        // 1. Everything inside the tunnel BEYOND the active light circle stays seamlessly hidden as solid earth cliff!
+        java.awt.geom.Area outerDark = (java.awt.geom.Area) caveRegion.clone();
+        outerDark.subtract(new java.awt.geom.Area(
+            new java.awt.geom.Ellipse2D.Double(lightX - radiusPx, lightY - radiusPx, radiusPx * 2.0, radiusPx * 2.0)
+        ));
+        g.setClip(outerDark);
+        for (int r = startRow; r <= endRow; r++) {
+            for (int c = startCol; c <= endCol; c++) {
+                if (hiddenCaveArea[r][c]) {
+                    g.drawImage(sprites.tileDirt.image(), c * TILE_SIZE - camX, r * TILE_SIZE - camY, null);
+                }
+            }
+        }
+
+        // 2. Soft stepped dark vignette ring right inside the light edge for cozy cavern atmosphere!
+        java.awt.geom.Area softRing = (java.awt.geom.Area) caveRegion.clone();
+        softRing.intersect(new java.awt.geom.Area(
+            new java.awt.geom.Ellipse2D.Double(lightX - radiusPx, lightY - radiusPx, radiusPx * 2.0, radiusPx * 2.0)
+        ));
+        softRing.subtract(new java.awt.geom.Area(
+            new java.awt.geom.Ellipse2D.Double(lightX - innerFadeR, lightY - innerFadeR, innerFadeR * 2.0, innerFadeR * 2.0)
+        ));
+        g.setClip(prevClip);
+        g.setColor(new Color(14, 18, 30, 138));
+        g.fill(softRing);
+
+        java.awt.geom.Area innerRing = (java.awt.geom.Area) caveRegion.clone();
+        innerRing.intersect(new java.awt.geom.Area(
+            new java.awt.geom.Ellipse2D.Double(lightX - innerFadeR, lightY - innerFadeR, innerFadeR * 2.0, innerFadeR * 2.0)
+        ));
+        innerRing.subtract(new java.awt.geom.Area(
+            new java.awt.geom.Ellipse2D.Double(lightX - innerMidR, lightY - innerMidR, innerMidR * 2.0, innerMidR * 2.0)
+        ));
+        g.setColor(new Color(14, 18, 30, 64));
+        g.fill(innerRing);
+
+        // 3. Subtle warm bioluminescent Wing-Bot lantern glow inside the lit circle when tamed Wing-Bot is active!
+        if (hasTamedFlyer) {
+            java.awt.geom.Area litCore = (java.awt.geom.Area) caveRegion.clone();
+            litCore.intersect(new java.awt.geom.Area(
+                new java.awt.geom.Ellipse2D.Double(lightX - innerMidR, lightY - innerMidR, innerMidR * 2.0, innerMidR * 2.0)
+            ));
+            int warmAlpha = 18 + (int) Math.round(Math.sin(animTime * 4.5) * 6.0);
+            g.setColor(new Color(255, 240, 150, warmAlpha));
+            g.fill(litCore);
+        }
+    }
+
+    private void renderWaterfallTile(Graphics2D g, int col, int row, int sx, int sy) {
+        boolean isTopLip = getTile(col, row - 1) != TileType.WATERFALL;
+        boolean hitsSurfaceBelow = getTile(col, row + 1) != TileType.WATERFALL;
+
+        // Translucent cerulean falling water curtain (hides the cave mouth while letting glints peek through!)
+        g.setColor(new Color(28, 178, 224, 168));
+        g.fillRect(sx, sy, TILE_SIZE, TILE_SIZE);
+
+        // Deeper aqua side edges for volume
+        if (getTile(col - 1, row) != TileType.WATERFALL) {
+            g.setColor(new Color(18, 128, 184, 185));
+            g.fillRect(sx, sy, 2, TILE_SIZE);
+        }
+        if (getTile(col + 1, row) != TileType.WATERFALL) {
+            g.setColor(new Color(18, 128, 184, 185));
+            g.fillRect(sx + TILE_SIZE - 2, sy, 2, TILE_SIZE);
+        }
+
+        // Animated cascading foam ribbons streaming downward continuously across tiles
+        int scrollFast = (int) ((animTime * 54.0 + col * 7) % TILE_SIZE);
+        int scrollSlow = (int) ((animTime * 36.0 + col * 11) % TILE_SIZE);
+        g.setColor(new Color(158, 245, 255, 190));
+        int[] xs = {2, 6, 10, 13};
+        for (int i = 0; i < xs.length; i++) {
+            int offset = (i % 2 == 0) ? scrollFast : scrollSlow;
+            int y1 = (offset + i * 5) % TILE_SIZE;
+            int h1 = Math.min(6, TILE_SIZE - y1);
+            g.fillRect(sx + xs[i], sy + y1, (i == 1 ? 2 : 1), h1);
+            if (y1 + 6 > TILE_SIZE) {
+                g.fillRect(sx + xs[i], sy, (i == 1 ? 2 : 1), (y1 + 6) - TILE_SIZE);
+            }
+        }
+        // Bright white sunlit spray glints
+        g.setColor(new Color(255, 255, 255, 205));
+        int g1 = (scrollFast + 3) % TILE_SIZE;
+        int g2 = (scrollSlow + 9) % TILE_SIZE;
+        g.fillRect(sx + 5, sy + g1, 2, Math.min(3, TILE_SIZE - g1));
+        g.fillRect(sx + 11, sy + g2, 1, Math.min(3, TILE_SIZE - g2));
+
+        // Foamy curved spill crest at top of waterfall
+        if (isTopLip) {
+            g.setColor(new Color(195, 250, 255, 225));
+            g.fillRect(sx, sy, TILE_SIZE, 2);
+            g.setColor(new Color(255, 255, 255, 235));
+            int crestShift = ((int) (animTime * 6.0) % 2) * 2;
+            g.fillRect(sx + 2 + crestShift, sy, 4, 2);
+            g.fillRect(sx + 10 - crestShift, sy, 4, 1);
+        }
+
+        // Bubbling white splash mist at bottom where the waterfall crashes into the ocean / ice!
+        if (hitsSurfaceBelow) {
+            int bob = ((int) (animTime * 8.0 + col) % 2 == 0) ? 0 : 1;
+            g.setColor(new Color(190, 248, 255, 210));
+            g.fillRect(sx - 1, sy + TILE_SIZE - 4 - bob, TILE_SIZE + 2, 4 + bob);
+            g.setColor(new Color(255, 255, 255, 235));
+            g.fillRect(sx + 1, sy + TILE_SIZE - 3 - bob, 5, 2);
+            g.fillRect(sx + 8, sy + TILE_SIZE - 4 + bob, 6, 3);
+        }
     }
 
     public LevelData getLevelData() { return levelData; }
