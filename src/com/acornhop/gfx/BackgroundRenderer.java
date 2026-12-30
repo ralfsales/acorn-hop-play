@@ -5,6 +5,7 @@ import java.awt.GradientPaint;
 import java.awt.Graphics2D;
 import java.awt.geom.Area;
 import java.awt.geom.Ellipse2D;
+import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
@@ -19,15 +20,39 @@ public final class BackgroundRenderer {
     private record Firefly(double x, double y, double phase, double speed, double radius) {}
     private record Star(int x, int y, double phase, int size) {}
 
+    private static final Color RAY_DAY = new Color(255, 250, 210, 28);
+    private static final Color RAY_TWILIGHT = new Color(255, 250, 210, 20);
+    private static final Color MOON_HALO = new Color(255, 248, 200, 38);
+    private static final Color MOON_BODY = new Color(255, 246, 185);
+    private static final Color[] FIREFLY_GLOW_PALETTE = new Color[16];
+    static {
+        for (int i = 0; i < FIREFLY_GLOW_PALETTE.length; i++) {
+            int a = 20 + (int) Math.round((130.0 - 20.0) * i / (FIREFLY_GLOW_PALETTE.length - 1));
+            FIREFLY_GLOW_PALETTE[i] = new Color(235, 255, 115, a);
+        }
+    }
+
     private final List<Firefly> ambientFireflies = new ArrayList<>();
     private final List<Star> stars = new ArrayList<>();
     private final int width;
     private final int height;
+    private final int[] hillXs;
+    private final int[] hillYs;
+    private final Area cachedCrescent;
+    private com.acornhop.world.LevelData.Theme cachedSkyTheme;
+    private int cachedSkyAltBucket = -1;
+    private BufferedImage cachedSkyStrip;
     private double time;
 
     public BackgroundRenderer(int width, int height) {
         this.width = width;
         this.height = height;
+        int hillSamples = (width / 6) + 2;
+        this.hillXs = new int[hillSamples + 2];
+        this.hillYs = new int[hillSamples + 2];
+        Area crescent = new Area(new Ellipse2D.Double(-11, -11, 22, 22));
+        crescent.subtract(new Area(new Ellipse2D.Double(-5, -14, 18, 18)));
+        this.cachedCrescent = crescent;
 
         Random rng = new Random(42L);
         for (int i = 0; i < 22; i++) {
@@ -68,33 +93,14 @@ public final class BackgroundRenderer {
         boolean skyIslands = theme == com.acornhop.world.LevelData.Theme.SKY_ISLANDS;
         boolean highSky = theme == com.acornhop.world.LevelData.Theme.HIGH_SKY;
 
-        // 1. Vivid sky gradient
-        Color top = switch (theme) {
-            case TWILIGHT -> new Color(0x325288);
-            case LAGOON -> new Color(0x1FA2FF);
-            case SKY_ISLANDS -> new Color(0x2F9BF0);
-            case HIGH_SKY -> blendColor(new Color(0x193678), new Color(0x0D153B), alt);
-            case SUNLIT -> Palette.SKY_TOP;
-        };
-        Color mid = switch (theme) {
-            case TWILIGHT -> new Color(0x6C91BF);
-            case LAGOON -> new Color(0x7DE5ED);
-            case SKY_ISLANDS -> new Color(0x8FE3FF);
-            case HIGH_SKY -> blendColor(new Color(0x4287DF), new Color(0x243F8E), alt);
-            case SUNLIT -> Palette.SKY_MID;
-        };
-        Color bottom = switch (theme) {
-            case TWILIGHT -> new Color(0xFFBE86);
-            case LAGOON -> new Color(0xD6FFF6);
-            case SKY_ISLANDS -> new Color(0xFFF3D6);
-            case HIGH_SKY -> blendColor(new Color(0xFFE9BA), new Color(0x89C6F5), alt);
-            case SUNLIT -> Palette.SKY_HORIZON;
-        };
-
-        g.setPaint(new GradientPaint(0, 0, top, 0, height * 0.62f, mid));
-        g.fillRect(0, 0, width, (int) (height * 0.62));
-        g.setPaint(new GradientPaint(0, height * 0.62f, mid, 0, height, bottom));
-        g.fillRect(0, (int) (height * 0.62), width, height);
+        // 1. Vivid sky gradient (cached 1xH vertical RGB strip — ~100x faster than software GradientPaint!)
+        int altBucket = highSky ? (int) Math.round(alt * 16.0) : 0;
+        if (cachedSkyStrip == null || cachedSkyTheme != theme || cachedSkyAltBucket != altBucket) {
+            cachedSkyTheme = theme;
+            cachedSkyAltBucket = altBucket;
+            cachedSkyStrip = bakeSkyStrip(theme, altBucket / 16.0);
+        }
+        g.drawImage(cachedSkyStrip, 0, 0, width, height, null);
 
         if (highSky) {
             // Starlit stratosphere: twinkling stars, soft pastel aurora ribbon & golden crescent moon!
@@ -111,7 +117,7 @@ public final class BackgroundRenderer {
             g.fillOval(sunX - 13, sunY - 13, 26, 26);
 
             // 3. Soft sunlit diagonal god-rays
-            g.setColor(new Color(255, 250, 210, twilight ? 20 : 28));
+            g.setColor(twilight ? RAY_TWILIGHT : RAY_DAY);
             for (int i = 0; i < 4; i++) {
                 int rayX = (int) (((i * 95 - cameraX * 0.08) % (width + 80)) + (width + 80)) % (width + 80) - 40;
                 int[] xs = {rayX, rayX + 22, rayX - 24, rayX - 46};
@@ -173,26 +179,61 @@ public final class BackgroundRenderer {
         }
     }
 
+    private BufferedImage bakeSkyStrip(com.acornhop.world.LevelData.Theme theme, double alt) {
+        Color top = switch (theme) {
+            case TWILIGHT -> new Color(0x325288);
+            case LAGOON -> new Color(0x1FA2FF);
+            case SKY_ISLANDS -> new Color(0x2F9BF0);
+            case HIGH_SKY -> blendColor(new Color(0x193678), new Color(0x0D153B), alt);
+            case SUNLIT -> Palette.SKY_TOP;
+        };
+        Color mid = switch (theme) {
+            case TWILIGHT -> new Color(0x6C91BF);
+            case LAGOON -> new Color(0x7DE5ED);
+            case SKY_ISLANDS -> new Color(0x8FE3FF);
+            case HIGH_SKY -> blendColor(new Color(0x4287DF), new Color(0x243F8E), alt);
+            case SUNLIT -> Palette.SKY_MID;
+        };
+        Color bottom = switch (theme) {
+            case TWILIGHT -> new Color(0xFFBE86);
+            case LAGOON -> new Color(0xD6FFF6);
+            case SKY_ISLANDS -> new Color(0xFFF3D6);
+            case HIGH_SKY -> blendColor(new Color(0xFFE9BA), new Color(0x89C6F5), alt);
+            case SUNLIT -> Palette.SKY_HORIZON;
+        };
+        BufferedImage strip = new BufferedImage(1, height, BufferedImage.TYPE_INT_RGB);
+        Graphics2D sg = strip.createGraphics();
+        int splitY = (int) (height * 0.62);
+        sg.setPaint(new GradientPaint(0, 0, top, 0, splitY, mid));
+        sg.fillRect(0, 0, 1, splitY);
+        sg.setPaint(new GradientPaint(0, splitY, mid, 0, height, bottom));
+        sg.fillRect(0, splitY, 1, height - splitY);
+        sg.dispose();
+        return strip;
+    }
+
     private void drawAuroraRibbon(Graphics2D g, double offset, double alt) {
         int baseAlpha = (int) (26 + alt * 26);
-        for (int x = 0; x < width; x += 2) {
+        Color mint = new Color(120, 245, 210, baseAlpha);
+        Color violet = new Color(175, 130, 255, Math.max(12, baseAlpha - 10));
+        for (int x = 0; x < width; x += 6) {
             double wave = Math.sin((x + offset) * 0.025 + time * 0.7) * 8.0
                 + Math.cos((x + offset) * 0.012 - time * 0.4) * 5.0;
             int y = (int) (34 + wave);
-            g.setColor(new Color(120, 245, 210, baseAlpha));
-            g.fillRect(x, y, 2, 10);
-            g.setColor(new Color(175, 130, 255, Math.max(12, baseAlpha - 10)));
-            g.fillRect(x, y + 6, 2, 8);
+            g.setColor(mint);
+            g.fillRect(x, y, 6, 10);
+            g.setColor(violet);
+            g.fillRect(x, y + 6, 6, 8);
         }
     }
 
     private void drawCrescentMoon(Graphics2D g, int cx, int cy) {
-        g.setColor(new Color(255, 248, 200, 38));
+        g.setColor(MOON_HALO);
         g.fillOval(cx - 22, cy - 22, 44, 44);
-        Area crescent = new Area(new Ellipse2D.Double(cx - 11, cy - 11, 22, 22));
-        crescent.subtract(new Area(new Ellipse2D.Double(cx - 5, cy - 14, 18, 18)));
-        g.setColor(new Color(255, 246, 185));
-        g.fill(crescent);
+        g.translate(cx, cy);
+        g.setColor(MOON_BODY);
+        g.fill(cachedCrescent);
+        g.translate(-cx, -cy);
     }
 
     private static Color blendColor(Color a, Color b, double t) {
@@ -251,11 +292,19 @@ public final class BackgroundRenderer {
 
     private void drawRollingHills(Graphics2D g, double offset, int baseY, Color color) {
         g.setColor(color);
-        for (int x = 0; x < width; x++) {
+        int idx = 0;
+        for (int x = 0; x <= width; x += 6) {
             double world = x + offset;
             int h = (int) (Math.sin(world * 0.014) * 12 + Math.cos(world * 0.007) * 8);
-            g.fillRect(x, baseY + h, 1, height - (baseY + h));
+            hillXs[idx] = x;
+            hillYs[idx] = baseY + h;
+            idx++;
         }
+        hillXs[idx] = width;
+        hillYs[idx++] = height;
+        hillXs[idx] = 0;
+        hillYs[idx++] = height;
+        g.fillPolygon(hillXs, hillYs, idx);
     }
 
     private void drawPineLayer(Graphics2D g, double offset, int baseY, Color color, int spacing) {
@@ -301,8 +350,10 @@ public final class BackgroundRenderer {
             double fy = f.y + Math.cos(time * (f.speed * 0.8) + f.phase) * (f.radius * 0.6);
             double pulse = 0.45 + 0.55 * Math.sin(time * 3.5 + f.phase);
 
-            int alpha = (int) ((twilight ? 130 : 80) * pulse);
-            g.setColor(new Color(235, 255, 115, Math.max(20, alpha)));
+            int alpha = Math.max(20, Math.min(130, (int) ((twilight ? 130 : 80) * pulse)));
+            int palIdx = Math.min(FIREFLY_GLOW_PALETTE.length - 1,
+                Math.max(0, (int) Math.round((alpha - 20.0) / 110.0 * (FIREFLY_GLOW_PALETTE.length - 1))));
+            g.setColor(FIREFLY_GLOW_PALETTE[palIdx]);
             g.fillRect((int) fx - 2, (int) fy - 2, 5, 5);
 
             g.setColor(Palette.FIREFLY_CORE);

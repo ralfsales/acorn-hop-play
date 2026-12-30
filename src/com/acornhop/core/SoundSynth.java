@@ -3,8 +3,11 @@ package com.acornhop.core;
 import javax.sound.sampled.AudioFormat;
 import javax.sound.sampled.AudioSystem;
 import javax.sound.sampled.SourceDataLine;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Zero-dependency procedural cozy chiptune sound synthesizer using javax.sound.sampled.
@@ -14,13 +17,20 @@ public final class SoundSynth {
 
     private static final float SAMPLE_RATE = 22050f;
 
-    private final ExecutorService audioExecutor = Executors.newCachedThreadPool(r -> {
-        Thread t = new Thread(r, "AcornHop-Audio");
-        t.setDaemon(true);
-        return t;
-    });
+    private final ExecutorService audioExecutor = new ThreadPoolExecutor(
+        1, 2, 30L, TimeUnit.SECONDS,
+        new ArrayBlockingQueue<>(3),
+        r -> {
+            Thread t = new Thread(r, "AcornHop-Audio");
+            t.setDaemon(true);
+            return t;
+        },
+        new ThreadPoolExecutor.DiscardOldestPolicy()
+    );
 
     private volatile boolean muted = false;
+    private volatile boolean audioUnavailable = false;
+    private final AtomicInteger consecutiveAudioErrors = new AtomicInteger(0);
 
     public boolean isMuted() {
         return muted;
@@ -179,7 +189,7 @@ public final class SoundSynth {
     }
 
     private void playSweep(double startHz, double endHz, double seconds, double volume, Wave wave) {
-        if (muted) {
+        if (muted || audioUnavailable) {
             return;
         }
         audioExecutor.submit(() -> {
@@ -199,7 +209,7 @@ public final class SoundSynth {
     }
 
     private void playNotes(double[] frequencies, double noteSeconds, double volume, Wave wave) {
-        if (muted) {
+        if (muted || audioUnavailable) {
             return;
         }
         audioExecutor.submit(() -> {
@@ -228,15 +238,22 @@ public final class SoundSynth {
         };
     }
 
-    private static void writePcm(byte[] data) {
+    private void writePcm(byte[] data) {
+        if (audioUnavailable) {
+            return;
+        }
         AudioFormat format = new AudioFormat(SAMPLE_RATE, 8, 1, true, false);
         try (SourceDataLine line = AudioSystem.getSourceDataLine(format)) {
             line.open(format, Math.max(1024, data.length));
             line.start();
             line.write(data, 0, data.length);
             line.drain();
+            consecutiveAudioErrors.set(0);
         } catch (Exception ignored) {
-            // Gracefully stay silent if no audio device is present (e.g., headless CI)
+            // Gracefully disable audio if no mixer/audio device is present (e.g., headless CI or browser JVM)
+            if (consecutiveAudioErrors.incrementAndGet() >= 2) {
+                audioUnavailable = true;
+            }
         }
     }
 }

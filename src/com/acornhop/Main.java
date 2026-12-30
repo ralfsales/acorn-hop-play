@@ -1,6 +1,7 @@
 package com.acornhop;
 
 import com.acornhop.core.GamePanel;
+import com.acornhop.state.GameContext;
 
 import javax.swing.JFrame;
 import javax.swing.SwingUtilities;
@@ -13,8 +14,8 @@ public final class Main {
 
     public static void main(String[] args) {
         boolean webMode = false;
-        int webWidth = GamePanel.BUFFER_WIDTH;
-        int webHeight = GamePanel.BUFFER_HEIGHT;
+        int webWidth = GameContext.LOGICAL_WIDTH * 2;
+        int webHeight = GameContext.LOGICAL_HEIGHT * 2;
         for (int i = 0; i < args.length; i++) {
             if ("--web".equals(args[i])) {
                 webMode = true;
@@ -23,7 +24,7 @@ public final class Main {
                         webWidth = Math.max(400, Integer.parseInt(args[i + 1]));
                         webHeight = Math.max(224, Integer.parseInt(args[i + 2]));
                     } catch (NumberFormatException ignored) {
-                        // Fall back to default 1200x672 canvas size
+                        // Fall back to crisp 2x (800x448) web canvas size
                     }
                 }
             }
@@ -42,7 +43,7 @@ public final class Main {
             JFrame frame = new JFrame("Acorn Hop — Cozy Forest Platformer");
             frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
 
-            GamePanel gamePanel = new GamePanel();
+            GamePanel gamePanel = new GamePanel(isWeb);
             if (isWeb) {
                 frame.setUndecorated(true);
                 frame.setResizable(false);

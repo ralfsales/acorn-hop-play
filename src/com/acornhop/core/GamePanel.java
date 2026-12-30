@@ -17,6 +17,7 @@ import java.awt.event.FocusEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Dual-pass HD Pixel-Art canvas (Celeste / Stardew Valley style):
@@ -32,22 +33,31 @@ public final class GamePanel extends JPanel {
     public static final int BUFFER_WIDTH = GameContext.LOGICAL_WIDTH * RENDER_SCALE;
     public static final int BUFFER_HEIGHT = GameContext.LOGICAL_HEIGHT * RENDER_SCALE;
 
+    private final boolean webMode;
     private final transient BufferedImage pixelCanvas;
     private final transient BufferedImage hdCanvas;
+    private final transient Object renderLock = new Object();
+    private final transient AtomicBoolean renderPending = new AtomicBoolean(false);
     private final transient InputState input;
     private final transient StateMachine stateMachine;
     private final transient GameLoop gameLoop;
 
     public GamePanel() {
+        this(false);
+    }
+
+    public GamePanel(boolean webMode) {
+        this.webMode = webMode;
         this.pixelCanvas = new BufferedImage(
             GameContext.LOGICAL_WIDTH,
             GameContext.LOGICAL_HEIGHT,
-            BufferedImage.TYPE_INT_ARGB
+            BufferedImage.TYPE_INT_RGB
         );
-        this.hdCanvas = new BufferedImage(
+        // Desktop keeps full 3x (1200x672) HD buffer; browser skips it and blits 400x224 directly onto the 2x canvas!
+        this.hdCanvas = webMode ? null : new BufferedImage(
             BUFFER_WIDTH,
             BUFFER_HEIGHT,
-            BufferedImage.TYPE_INT_ARGB
+            BufferedImage.TYPE_INT_RGB
         );
         this.input = new InputState();
         this.stateMachine = new StateMachine();
@@ -57,9 +67,14 @@ public final class GamePanel extends JPanel {
         GameContext ctx = new GameContext(sprites, sound, stateMachine);
         stateMachine.setState(new WorldMapState(ctx));
 
-        this.gameLoop = new GameLoop(this::tick, this::repaint);
+        this.gameLoop = new GameLoop(this::tick, this::requestRender, webMode);
 
-        setPreferredSize(new Dimension(BUFFER_WIDTH, BUFFER_HEIGHT));
+        setPreferredSize(new Dimension(
+            webMode ? GameContext.LOGICAL_WIDTH * 2 : BUFFER_WIDTH,
+            webMode ? GameContext.LOGICAL_HEIGHT * 2 : BUFFER_HEIGHT
+        ));
+        setDoubleBuffered(true);
+        setOpaque(true);
         setBackground(Palette.OUTLINE);
         setFocusable(true);
         addKeyListener(input);
@@ -117,42 +132,77 @@ public final class GamePanel extends JPanel {
         gameLoop.start();
     }
 
+    private void requestRender() {
+        if (renderPending.compareAndSet(false, true)) {
+            repaint();
+        }
+    }
+
     private void tick() {
         input.poll();
-        synchronized (hdCanvas) {
+        synchronized (renderLock) {
             stateMachine.update(GameLoop.FIXED_DT, input);
         }
     }
 
     @Override
     protected void paintComponent(Graphics g) {
-        super.paintComponent(g);
+        try {
+            Graphics2D g2 = (Graphics2D) g;
+            int panelW = getWidth();
+            int panelH = getHeight();
 
-        synchronized (hdCanvas) {
-            renderDualPass(pixelCanvas, hdCanvas, stateMachine::render, stateMachine::renderHudHd);
+            if (webMode) {
+                // Fast browser path: 400x224 RGB pixel world -> single direct NEAREST_NEIGHBOR blit -> 2x HUD text!
+                // Eliminates the 1200x672 intermediate buffer and CPU bilinear resample completely!
+                synchronized (renderLock) {
+                    Graphics2D pg = pixelCanvas.createGraphics();
+                    pg.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+                    pg.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
+                    pg.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_OFF);
+                    stateMachine.render(pg);
+                    pg.dispose();
+
+                    g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+                    g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
+                    g2.drawImage(pixelCanvas, 0, 0, panelW, panelH, null);
+
+                    Graphics2D hudG = (Graphics2D) g2.create();
+                    hudG.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+                    double sx = (double) panelW / GameContext.LOGICAL_WIDTH;
+                    double sy = (double) panelH / GameContext.LOGICAL_HEIGHT;
+                    hudG.scale(sx, sy);
+                    stateMachine.renderHudHd(hudG);
+                    hudG.dispose();
+                }
+                return;
+            }
+
+            synchronized (renderLock) {
+                renderDualPass(pixelCanvas, hdCanvas, stateMachine::render, stateMachine::renderHudHd);
+            }
+
+            // Maintain exact 400:224 (16:9) aspect ratio inside the resizable desktop window
+            boolean nativeSize = (panelW == BUFFER_WIDTH && panelH == BUFFER_HEIGHT);
+            g2.setRenderingHint(
+                RenderingHints.KEY_INTERPOLATION,
+                nativeSize ? RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR : RenderingHints.VALUE_INTERPOLATION_BILINEAR
+            );
+
+            double scale = Math.min(
+                (double) panelW / BUFFER_WIDTH,
+                (double) panelH / BUFFER_HEIGHT
+            );
+            int drawW = (int) Math.round(BUFFER_WIDTH * scale);
+            int drawH = (int) Math.round(BUFFER_HEIGHT * scale);
+            int drawX = (panelW - drawW) / 2;
+            int drawY = (panelH - drawH) / 2;
+
+            g2.setColor(Palette.OUTLINE);
+            g2.fillRect(0, 0, panelW, panelH);
+            g2.drawImage(hdCanvas, drawX, drawY, drawW, drawH, null);
+        } finally {
+            renderPending.set(false);
         }
-
-        // Maintain exact 400:224 (16:9) aspect ratio inside the resizable window
-        Graphics2D g2 = (Graphics2D) g;
-        int panelW = getWidth();
-        int panelH = getHeight();
-        boolean nativeSize = (panelW == BUFFER_WIDTH && panelH == BUFFER_HEIGHT);
-        g2.setRenderingHint(
-            RenderingHints.KEY_INTERPOLATION,
-            nativeSize ? RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR : RenderingHints.VALUE_INTERPOLATION_BILINEAR
-        );
-
-        double scale = Math.min(
-            (double) panelW / BUFFER_WIDTH,
-            (double) panelH / BUFFER_HEIGHT
-        );
-        int drawW = (int) Math.round(BUFFER_WIDTH * scale);
-        int drawH = (int) Math.round(BUFFER_HEIGHT * scale);
-        int drawX = (panelW - drawW) / 2;
-        int drawY = (panelH - drawH) / 2;
-
-        g2.setColor(Palette.OUTLINE);
-        g2.fillRect(0, 0, panelW, panelH);
-        g2.drawImage(hdCanvas, drawX, drawY, drawW, drawH, null);
     }
 }

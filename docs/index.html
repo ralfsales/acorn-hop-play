@@ -65,10 +65,18 @@
     }
 
     #game-stage {
-      position: relative;
-      width: 100%;
-      height: 100%;
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 800px;
+      height: 448px;
+      transform-origin: top left;
       overflow: hidden;
+      image-rendering: pixelated;
+    }
+
+    #game-stage canvas {
+      image-rendering: pixelated;
     }
 
     #overlay {
@@ -198,17 +206,26 @@
     const playBtn = document.getElementById("play-btn");
     const statusText = document.getElementById("status-text");
 
-    // Pick a crisp 400:224 (16:9) stage size that fits comfortably inside the viewer's browser window
-    const maxW = Math.min(1200, Math.max(600, window.innerWidth - 40));
-    const maxH = Math.min(672, Math.max(336, window.innerHeight - 190));
-    let stageW = maxW;
-    let stageH = Math.round(stageW * 224 / 400);
-    if (stageH > maxH) {
-      stageH = maxH;
-      stageW = Math.round(stageH * 400 / 224);
+    // Render CheerpJ at a fast native 2x (800x448) pixel canvas and GPU-scale with CSS to fit any screen!
+    const NATIVE_W = 800;
+    const NATIVE_H = 448;
+
+    function fitStage() {
+      const maxW = Math.min(1200, Math.max(480, window.innerWidth - 40));
+      const maxH = Math.min(672, Math.max(270, window.innerHeight - 190));
+      let stageW = maxW;
+      let stageH = Math.round(stageW * 224 / 400);
+      if (stageH > maxH) {
+        stageH = maxH;
+        stageW = Math.round(stageH * 400 / 224);
+      }
+      stageFrame.style.width = stageW + "px";
+      stageFrame.style.height = stageH + "px";
+      const scale = stageW / NATIVE_W;
+      gameStage.style.transform = `scale(${scale})`;
     }
-    stageFrame.style.width = stageW + "px";
-    stageFrame.style.height = stageH + "px";
+    fitStage();
+    window.addEventListener("resize", fitStage);
 
     // Prevent arrow keys & Space from scrolling the web page while playing
     window.addEventListener("keydown", (e) => {
@@ -228,13 +245,13 @@
       try {
         await cheerpjInit({ version: 17 });
         statusText.textContent = "Launching game canvas...";
-        cheerpjCreateDisplay(stageW, stageH, gameStage);
+        cheerpjCreateDisplay(NATIVE_W, NATIVE_H, gameStage);
 
         const baseDir = window.location.pathname.replace(/[^/]*$/, "");
         const jarPath = "/app" + baseDir + "AcornHop.jar";
 
         overlay.classList.add("hidden");
-        await cheerpjRunJar(jarPath, "--web", String(stageW), String(stageH));
+        await cheerpjRunJar(jarPath, "--web", String(NATIVE_W), String(NATIVE_H));
       } catch (err) {
         console.error("Failed to launch Acorn Hop:", err);
         launched = false;

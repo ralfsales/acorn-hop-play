@@ -53,6 +53,21 @@ public final class TileMap {
     private record WindZone(TileType type, int minCol, int maxCol, int minRow, int maxRow) {}
 
     private static final int MAX_BUSH_STACK_HEIGHT = 5;
+    private static final Color WIND_CURL_OUTER = new Color(225, 250, 255, 130);
+    private static final Color WIND_CURL_INNER = new Color(185, 240, 255, 80);
+    private static final Color[] WIND_COLORS = new Color[16];
+    static {
+        for (int i = 0; i < WIND_COLORS.length; i++) {
+            double t = i / (double) (WIND_COLORS.length - 1);
+            double envelope = Math.sin(t * Math.PI);
+            int alpha = (int) Math.round(45 + 165 * Math.pow(envelope, 0.7));
+            if (t > 0.62 && t < 0.90) {
+                WIND_COLORS[i] = new Color(245, 253, 255, Math.min(220, alpha));
+            } else {
+                WIND_COLORS[i] = new Color(185, 240, 255, Math.max(35, Math.min(185, alpha)));
+            }
+        }
+    }
 
     private final LevelData levelData;
     private final TileType[][] grid;
@@ -1332,7 +1347,7 @@ public final class TileMap {
 
                 int prevX = Integer.MIN_VALUE;
                 int prevY = Integer.MIN_VALUE;
-                int steps = 14;
+                int steps = 7;
                 for (int s = 0; s <= steps; s++) {
                     double t = s / (double) steps; // 0 = tail, 1 = leading head
                     double py = tailY + t * ribLen;
@@ -1352,10 +1367,10 @@ public final class TileMap {
                 // Delicate wind-curl swirl at the leading tip of alternating gusts
                 if ((i + k) % 2 == 0 && prevX != Integer.MIN_VALUE) {
                     int curlDir = (i % 2 == 0) ? 1 : -1;
-                    g.setColor(new Color(225, 250, 255, 130));
+                    g.setColor(WIND_CURL_OUTER);
                     g.drawLine(prevX, prevY, prevX + curlDir * 3, prevY + 1);
                     g.drawLine(prevX + curlDir * 3, prevY + 1, prevX + curlDir * 4, prevY - 1);
-                    g.setColor(new Color(185, 240, 255, 80));
+                    g.setColor(WIND_CURL_INNER);
                     g.drawLine(prevX + curlDir * 4, prevY - 1, prevX + curlDir * 2, prevY - 3);
                 }
             }
@@ -1383,7 +1398,7 @@ public final class TileMap {
 
                 int prevX = Integer.MIN_VALUE;
                 int prevY = Integer.MIN_VALUE;
-                int steps = 14;
+                int steps = 7;
                 for (int s = 0; s <= steps; s++) {
                     double t = s / (double) steps; // 0 = tail (right), 1 = leading head (left)
                     double px = tailX - t * ribLen;
@@ -1403,10 +1418,10 @@ public final class TileMap {
                 // Graceful curled wind-tip swirling up or down at the leading edge
                 if ((i + k) % 2 == 0 && prevX != Integer.MIN_VALUE) {
                     int curlDir = (i % 2 == 0) ? -1 : 1;
-                    g.setColor(new Color(225, 250, 255, 130));
+                    g.setColor(WIND_CURL_OUTER);
                     g.drawLine(prevX, prevY, prevX - 2, prevY + curlDir * 3);
                     g.drawLine(prevX - 2, prevY + curlDir * 3, prevX + 1, prevY + curlDir * 4);
-                    g.setColor(new Color(185, 240, 255, 80));
+                    g.setColor(WIND_CURL_INNER);
                     g.drawLine(prevX + 1, prevY + curlDir * 4, prevX + 3, prevY + curlDir * 2);
                 }
             }
@@ -1440,7 +1455,7 @@ public final class TileMap {
 
                 int prevX = Integer.MIN_VALUE;
                 int prevY = Integer.MIN_VALUE;
-                int steps = 14;
+                int steps = 7;
                 for (int s = 0; s <= steps; s++) {
                     double t = s / (double) steps;
                     double u = tailU + t * ribLen;
@@ -1458,7 +1473,7 @@ public final class TileMap {
                 }
 
                 if ((i + k) % 2 == 0 && prevX != Integer.MIN_VALUE) {
-                    g.setColor(new Color(225, 250, 255, 130));
+                    g.setColor(WIND_CURL_OUTER);
                     g.drawLine(prevX, prevY, prevX - 3, prevY + 1);
                     g.drawLine(prevX - 3, prevY + 1, prevX - 4, prevY - 2);
                 }
@@ -1467,13 +1482,8 @@ public final class TileMap {
     }
 
     private static Color windRibbonColor(double t) {
-        // Soft tapered alpha: wispy faded tail (t=0), crisp glowing sky-white ribbon, delicate leading tip (t=1)
-        double envelope = Math.sin(t * Math.PI);
-        int alpha = (int) Math.round(45 + 165 * Math.pow(envelope, 0.7));
-        if (t > 0.62 && t < 0.90) {
-            return new Color(245, 253, 255, Math.min(220, alpha));
-        }
-        return new Color(185, 240, 255, Math.max(35, Math.min(185, alpha)));
+        int idx = Math.max(0, Math.min(WIND_COLORS.length - 1, (int) Math.round(t * (WIND_COLORS.length - 1))));
+        return WIND_COLORS[idx];
     }
 
     public List<RollingBoulder> createBoulders(List<SeesawPlatform> seesaws) {
