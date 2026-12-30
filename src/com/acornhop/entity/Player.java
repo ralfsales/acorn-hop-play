@@ -347,31 +347,57 @@ public final class Player extends Entity {
             vy = Math.min(MAX_FALL_SPEED, vy + GRAVITY * gravityMult * dt);
         }
 
-        // 3.5 Directional Wind Currents:
-        //     - 'v' (WIND_DOWN)      : pushes Wing-Bots & high jumps downward
-        //     - '[' (WIND_LEFT)      : blows flying Wing-Bots strongly backwards over summits
-        //     - 'b' (WIND_BACK_DOWN) : curves backwards & down a hill face, blocking Wing-Bot climbs!
+        // 3.5 Directional Wind Currents — fierce enough that a flying Wing-Bot CANNOT enter or fly through even slightly!
+        //     - 'v' (WIND_DOWN)      : impenetrable down-draft wall for flying Wing-Bots; presses high jumps down
+        //     - '[' (WIND_LEFT)      : fierce headwind blowing flying Wing-Bots strongly backwards
+        //     - 'b' (WIND_BACK_DOWN) : fierce curved gale blowing backwards & down a hill face
         if (isFlyingMount && y < 2.0) {
             y = 2.0;
             if (vy < 0) vy = 0;
         }
-        int windCol = (int) Math.floor(getCenterX() / TileMap.TILE_SIZE);
-        int windRow = (int) Math.floor(getCenterY() / TileMap.TILE_SIZE);
-        if (map.isWindDownAt(windCol, windRow)) {
-            if (isFlyingMount) {
-                vy = Math.max(vy + 480.0 * dt, 78.0);
-            } else if (!onGround) {
-                vy = Math.min(MAX_FALL_SPEED, vy + 360.0 * dt);
+        if (isFlyingMount) {
+            // Check full Wing-Bot hitbox (plus slight headroom so you can't skim underneath a down-draft!)
+            TileType currentWind = findWindInBox(map, x, y - 5.0, width, height + 5.0);
+            if (currentWind != null) {
+                switch (currentWind) {
+                    case WIND_DOWN -> {
+                        vx = 0;
+                        vy = Math.max(vy + 1800.0 * dt, 260.0);
+                    }
+                    case WIND_LEFT -> {
+                        vx = Math.min(vx - 1800.0 * dt, -260.0);
+                        vy = Math.max(vy + 600.0 * dt, 90.0);
+                    }
+                    case WIND_BACK_DOWN -> {
+                        vx = Math.min(vx - 1800.0 * dt, -260.0);
+                        vy = Math.max(vy + 1800.0 * dt, 260.0);
+                    }
+                    default -> {}
+                }
+            } else {
+                // Next-step lookahead: reject even 1px of horizontal or upward flight into a wind zone!
+                TileType nextHorizWind = findWindInBox(map, x + vx * dt, y - 5.0, width, height + 5.0);
+                if (nextHorizWind != null) {
+                    if (nextHorizWind == TileType.WIND_LEFT || nextHorizWind == TileType.WIND_BACK_DOWN) {
+                        vx = -220.0;
+                    } else if (vx > 0) {
+                        vx = -175.0;
+                    } else if (vx < 0) {
+                        vx = 175.0;
+                    }
+                    vy = Math.max(vy, nextHorizWind == TileType.WIND_LEFT ? 95.0 : 220.0);
+                }
+                TileType nextVertWind = findWindInBox(map, x, (y + vy * dt) - 5.0, width, height + 5.0);
+                if (nextVertWind != null && vy < 0) {
+                    vy = 220.0;
+                    vx *= 0.25;
+                }
             }
-        } else if (map.isWindLeftAt(windCol, windRow)) {
-            if (isFlyingMount) {
-                vx = Math.min(vx - 720.0 * dt, -145.0);
-                vy = Math.max(vy + 220.0 * dt, 24.0);
-            }
-        } else if (map.isWindBackDownAt(windCol, windRow)) {
-            if (isFlyingMount) {
-                vx = Math.min(vx - 660.0 * dt, -130.0);
-                vy = Math.max(vy + 480.0 * dt, 92.0);
+        } else {
+            int windCol = (int) Math.floor(getCenterX() / TileMap.TILE_SIZE);
+            int windRow = (int) Math.floor(getCenterY() / TileMap.TILE_SIZE);
+            if (map.isWindDownAt(windCol, windRow) && !onGround) {
+                vy = Math.min(MAX_FALL_SPEED, vy + 460.0 * dt);
             }
         }
 
@@ -436,6 +462,23 @@ public final class Player extends Entity {
             touchedHazard,
             mountEvent
         );
+    }
+
+    /** Returns the first wind tile overlapping the given world-space AABB, or {@code null} if none. */
+    private static TileType findWindInBox(TileMap map, double bx, double by, double bw, double bh) {
+        int leftCol = (int) Math.floor(bx / TileMap.TILE_SIZE);
+        int rightCol = (int) Math.floor((bx + bw - 0.001) / TileMap.TILE_SIZE);
+        int topRow = Math.max(0, (int) Math.floor(by / TileMap.TILE_SIZE));
+        int bottomRow = Math.max(0, (int) Math.floor((by + bh - 0.001) / TileMap.TILE_SIZE));
+        for (int r = topRow; r <= bottomRow; r++) {
+            for (int c = leftCol; c <= rightCol; c++) {
+                TileType t = map.getTile(c, r);
+                if (t.isWind()) {
+                    return t;
+                }
+            }
+        }
+        return null;
     }
 
     /** Measures vertical pixels from the hero's feet to the nearest floor, log, water, hazard, platform, or boulder below. */
