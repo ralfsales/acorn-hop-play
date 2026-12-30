@@ -4,7 +4,7 @@ A cozy, vivid, pixel-art 2D forest platformer inspired by classic 2D Mario — w
 
 ## Play in Browser (No Download!)
 
-👉 **[Play Acorn Hop Online](https://ralfsales.github.io/acorn-hop/)** *(powered by GitHub Pages + CheerpJ WebAssembly JVM — just click **Play Acorn Hop**!)*
+👉 **[Play Acorn Hop Online](https://ralfsales.github.io/acorn-hop-play/)** *(powered by GitHub Pages + CheerpJ WebAssembly JVM — just click **Play Acorn Hop**!)*
 
 To refresh the browser build after editing Java code, run:
 
