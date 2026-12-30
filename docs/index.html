@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Acorn Hop — Play in Browser</title>
+  <script src="https://cjrtnc.leaningtech.com/5.1/loader.js"></script>
+  <style>
+    :root {
+      --bg: #1c1226;
+      --card: #291b38;
+      --border: #e7c06a;
+      --gold: #ffd966;
+      --cream: #fff6e0;
+      --mint: #8cf279;
+      --pink: #ff82a9;
+      --muted: #c2b3d4;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: radial-gradient(circle at top, #2f1f44 0%, var(--bg) 65%);
+      color: var(--cream);
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      gap: 12px;
+    }
+
+    header {
+      text-align: center;
+      line-height: 1.25;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 1.65rem;
+      letter-spacing: 0.04em;
+      color: var(--gold);
+      text-shadow: 0 2px 0 #120a18;
+    }
+
+    .subtitle {
+      margin: 4px 0 0;
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+
+    #stage-frame {
+      position: relative;
+      background: #140d1c;
+      border: 2px solid var(--border);
+      border-radius: 12px;
+      box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55);
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #game-stage {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+    }
+
+    #overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      background: linear-gradient(180deg, rgba(28, 18, 38, 0.92), rgba(20, 13, 28, 0.96));
+      z-index: 20;
+      text-align: center;
+      padding: 24px;
+    }
+
+    #overlay.hidden {
+      display: none;
+    }
+
+    #play-btn {
+      appearance: none;
+      border: 2px solid #fff3c4;
+      border-radius: 10px;
+      background: linear-gradient(180deg, #ffbf47 0%, #e07b24 100%);
+      color: #241322;
+      font-size: 1.15rem;
+      font-weight: 800;
+      padding: 13px 34px;
+      cursor: pointer;
+      box-shadow: 0 5px 0 #8a3d12, 0 10px 24px rgba(0, 0, 0, 0.45);
+      transition: transform 0.08s ease, filter 0.12s ease;
+    }
+
+    #play-btn:hover:not(:disabled) {
+      filter: brightness(1.07);
+      transform: translateY(-1px);
+    }
+
+    #play-btn:active:not(:disabled) {
+      transform: translateY(2px);
+      box-shadow: 0 2px 0 #8a3d12;
+    }
+
+    #play-btn:disabled {
+      opacity: 0.7;
+      cursor: wait;
+    }
+
+    #status-text {
+      font-size: 0.92rem;
+      color: var(--muted);
+      max-width: 440px;
+    }
+
+    .controls {
+      max-width: 960px;
+      width: 100%;
+      background: rgba(41, 27, 56, 0.82);
+      border: 1px solid rgba(231, 192, 106, 0.35);
+      border-radius: 10px;
+      padding: 10px 16px;
+      font-size: 0.82rem;
+      color: var(--cream);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px 18px;
+    }
+
+    .controls span {
+      white-space: nowrap;
+    }
+
+    kbd {
+      background: #170e20;
+      border: 1px solid rgba(255, 217, 102, 0.45);
+      border-radius: 4px;
+      padding: 1px 6px;
+      font-family: ui-monospace, Consolas, monospace;
+      font-size: 0.78rem;
+      color: var(--gold);
+    }
+
+    .tip {
+      font-size: 0.78rem;
+      color: var(--muted);
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Acorn Hop</h1>
+    <p class="subtitle">Cozy 2D Pixel-Art Forest Platformer — Play straight in your browser!</p>
+  </header>
+
+  <div id="stage-frame">
+    <div id="game-stage"></div>
+    <div id="overlay">
+      <button id="play-btn" type="button">Play Acorn Hop</button>
+      <div id="status-text">
+        No download required! Click Play to launch (~15–25s first-time load while the browser JVM starts).
+      </div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <span><kbd>Arrows</kbd> Move &amp; Aim</span>
+    <span><kbd>Space</kbd> Jump / Fly</span>
+    <span><kbd>F</kbd> Fireball / Water Shot</span>
+    <span><kbd>D</kbd> Tame Orb / Vine Shot</span>
+    <span><kbd>A</kbd> Switch Fox &harr; Frog</span>
+    <span><kbd>S</kbd> Ride / Dismount Ally</span>
+    <span><kbd>W</kbd> Switch Ally / Plate</span>
+    <span><kbd>E</kbd> Release Ally</span>
+    <span><kbd>U</kbd> Upgrades</span>
+    <span><kbd>Q</kbd> Pause &amp; Help</span>
+    <span><kbd>M</kbd> Mute</span>
+  </div>
+  <div class="tip">Tip: Click inside the game screen if keyboard controls aren't responding.</div>
+
+  <script type="module">
+    const stageFrame = document.getElementById("stage-frame");
+    const gameStage = document.getElementById("game-stage");
+    const overlay = document.getElementById("overlay");
+    const playBtn = document.getElementById("play-btn");
+    const statusText = document.getElementById("status-text");
+
+    // Pick a crisp 400:224 (16:9) stage size that fits comfortably inside the viewer's browser window
+    const maxW = Math.min(1200, Math.max(600, window.innerWidth - 40));
+    const maxH = Math.min(672, Math.max(336, window.innerHeight - 190));
+    let stageW = maxW;
+    let stageH = Math.round(stageW * 224 / 400);
+    if (stageH > maxH) {
+      stageH = maxH;
+      stageW = Math.round(stageH * 400 / 224);
+    }
+    stageFrame.style.width = stageW + "px";
+    stageFrame.style.height = stageH + "px";
+
+    // Prevent arrow keys & Space from scrolling the web page while playing
+    window.addEventListener("keydown", (e) => {
+      if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space", " "].includes(e.key)) {
+        e.preventDefault();
+      }
+    }, { passive: false });
+
+    let launched = false;
+    playBtn.addEventListener("click", async () => {
+      if (launched) return;
+      launched = true;
+      playBtn.disabled = true;
+      playBtn.textContent = "Loading Acorn Hop...";
+      statusText.textContent = "Starting browser runtime (Java 17 WebAssembly) — hang tight!";
+
+      try {
+        await cheerpjInit({ version: 17 });
+        statusText.textContent = "Launching game canvas...";
+        cheerpjCreateDisplay(stageW, stageH, gameStage);
+
+        const baseDir = window.location.pathname.replace(/[^/]*$/, "");
+        const jarPath = "/app" + baseDir + "AcornHop.jar";
+
+        overlay.classList.add("hidden");
+        await cheerpjRunJar(jarPath, "--web", String(stageW), String(stageH));
+      } catch (err) {
+        console.error("Failed to launch Acorn Hop:", err);
+        launched = false;
+        playBtn.disabled = false;
+        playBtn.textContent = "Retry Play";
+        statusText.textContent = "Launch error: " + (err?.message || err);
+        overlay.classList.remove("hidden");
+      }
+    });
+  </script>
+</body>
+</html>

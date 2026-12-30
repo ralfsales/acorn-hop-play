@@ -4,6 +4,7 @@ import com.acornhop.core.GamePanel;
 
 import javax.swing.JFrame;
 import javax.swing.SwingUtilities;
+import java.awt.Dimension;
 
 /**
  * Entry point for Acorn Hop — a cozy 2D pixel-art forest platformer in pure Java.
@@ -11,18 +12,52 @@ import javax.swing.SwingUtilities;
 public final class Main {
 
     public static void main(String[] args) {
-        // Ensure crisp integer pixel rendering across HiDPI Windows displays where possible
-        System.setProperty("sun.java2d.opengl", "true");
+        boolean webMode = false;
+        int webWidth = GamePanel.BUFFER_WIDTH;
+        int webHeight = GamePanel.BUFFER_HEIGHT;
+        for (int i = 0; i < args.length; i++) {
+            if ("--web".equals(args[i])) {
+                webMode = true;
+                if (i + 2 < args.length) {
+                    try {
+                        webWidth = Math.max(400, Integer.parseInt(args[i + 1]));
+                        webHeight = Math.max(224, Integer.parseInt(args[i + 2]));
+                    } catch (NumberFormatException ignored) {
+                        // Fall back to default 1200x672 canvas size
+                    }
+                }
+            }
+        }
+
+        // Ensure crisp integer pixel rendering across HiDPI desktop displays where possible
+        if (!webMode) {
+            System.setProperty("sun.java2d.opengl", "true");
+        }
+
+        final boolean isWeb = webMode;
+        final int targetW = webWidth;
+        final int targetH = webHeight;
 
         SwingUtilities.invokeLater(() -> {
             JFrame frame = new JFrame("Acorn Hop — Cozy Forest Platformer");
             frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-            frame.setResizable(true);
 
             GamePanel gamePanel = new GamePanel();
+            if (isWeb) {
+                frame.setUndecorated(true);
+                frame.setResizable(false);
+                gamePanel.setPreferredSize(new Dimension(targetW, targetH));
+            } else {
+                frame.setResizable(true);
+            }
+
             frame.setContentPane(gamePanel);
             frame.pack();
-            frame.setLocationRelativeTo(null);
+            if (isWeb) {
+                frame.setLocation(0, 0);
+            } else {
+                frame.setLocationRelativeTo(null);
+            }
             frame.setVisible(true);
 
             gamePanel.start();

@@ -2,7 +2,17 @@
 
 A cozy, vivid, pixel-art 2D forest platformer inspired by classic 2D Mario — written in **100% pure Java (Swing / Java2D)** with **zero external dependencies** so you can read, tweak, and expand every line to level up your intermediate Java skills.
 
-## How to Run
+## Play in Browser (No Download!)
+
+👉 **[Play Acorn Hop Online](https://ralfsales.github.io/acorn-hop/)** *(powered by GitHub Pages + CheerpJ WebAssembly JVM — just click **Play Acorn Hop**!)*
+
+To refresh the browser build after editing Java code, run:
+
+```powershell
+.\build-web.ps1
+```
+
+## How to Run Locally
 
 From PowerShell in this folder:
 

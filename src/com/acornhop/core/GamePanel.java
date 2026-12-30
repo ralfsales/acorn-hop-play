@@ -14,6 +14,8 @@ import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.event.FocusAdapter;
 import java.awt.event.FocusEvent;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 
 /**
@@ -61,6 +63,12 @@ public final class GamePanel extends JPanel {
         setBackground(Palette.OUTLINE);
         setFocusable(true);
         addKeyListener(input);
+        addMouseListener(new MouseAdapter() {
+            @Override
+            public void mousePressed(MouseEvent e) {
+                requestFocusInWindow();
+            }
+        });
         addFocusListener(new FocusAdapter() {
             @Override
             public void focusLost(FocusEvent e) {

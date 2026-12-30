@@ -1,7 +1,9 @@
 # Compiled Java outputs
 out/
+out-web/
 *.class
 *.jar
+!docs/AcornHop.jar
 
 # IDE / Editor metadata
 .idea/
