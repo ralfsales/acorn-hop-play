@@ -56,6 +56,10 @@ public final class SpriteBank {
     public final PixelSprite tileWaterDeep;
     public final PixelSprite tileIce;
     public final PixelSprite tileBush;
+    public final PixelSprite tileBushSprout0;
+    public final PixelSprite tileBushSprout1;
+    public final PixelSprite tileBushSprout2;
+    public final PixelSprite tileBushSprout3;
     public final PixelSprite tileBurningBush0;
     public final PixelSprite tileBurningBush1;
     public final PixelSprite tileFire0;
@@ -128,6 +132,10 @@ public final class SpriteBank {
         this.tileWaterDeep = buildWaterDeepTile(p);
         this.tileIce = buildIceTile(p);
         this.tileBush = buildBushTile(p);
+        this.tileBushSprout0 = buildBushSproutTile(p, 0);
+        this.tileBushSprout1 = buildBushSproutTile(p, 1);
+        this.tileBushSprout2 = buildBushSproutTile(p, 2);
+        this.tileBushSprout3 = buildBushSproutTile(p, 3);
         this.tileBurningBush0 = buildBurningBushTile(p, false);
         this.tileBurningBush1 = buildBurningBushTile(p, true);
         this.tileFire0 = buildFireHazardTile(p, false);
@@ -732,6 +740,89 @@ public final class SpriteBank {
             "....kkkkkkkk...."
         };
         return new PixelSprite(rows, p);
+    }
+
+    /** 4-stage pixel-art seedling-to-shrub growth sprites for ground bushes regenerating over 10 seconds! */
+    private static PixelSprite buildBushSproutTile(Map<Character, Color> p, int stage) {
+        String[] s0 = {
+            "................",
+            "................",
+            "................",
+            "................",
+            "................",
+            "................",
+            "................",
+            "................",
+            "................",
+            "................",
+            ".....kk..kk.....",
+            "....kGGkkGgk....",
+            ".....kgeegk.....",
+            ".....kkekkk.....",
+            "....ktteettk....",
+            "...kkkkkkkkkk..."
+        };
+        String[] s1 = {
+            "................",
+            "................",
+            "................",
+            "................",
+            "................",
+            "................",
+            "................",
+            "....kkk..kkk....",
+            "...kGGgkkgGgk...",
+            "...kgggkkeegk...",
+            "....kkgeegkk....",
+            "......keek......",
+            ".....kgeek......",
+            "....kkteetkk....",
+            "...kttEEEEttk...",
+            "..kkkkkkkkkkkk.."
+        };
+        String[] s2 = {
+            "................",
+            "................",
+            "................",
+            "................",
+            "................",
+            ".....kkkkkk.....",
+            "...kkGGggGGkk...",
+            "..kGggfggggGgk..",
+            "..kgggegggeggk..",
+            ".keggggggggggek.",
+            ".keggeggggeggek.",
+            "..keeggggggeek..",
+            "..keeeeegeeeek..",
+            "...kEEteetEEk...",
+            "..kkttEEEEttkk..",
+            "..kkkkkkkkkkkk.."
+        };
+        String[] s3 = {
+            "................",
+            "................",
+            "....kkkkkkkk....",
+            "..kkGGggggGGkk..",
+            ".kGGggfggggGGgk.",
+            ".kGggggggggfggk.",
+            "kggggggggggggggk",
+            "kggeggggggeggggk",
+            "kegggfggggggeggk",
+            "keggggggggggggek",
+            "keggeggggggeggek",
+            "keeggggggggggeek",
+            ".keeeegggggeeeek",
+            ".kEEtteeeettEEk.",
+            "..kkttEEEEttkk..",
+            "...kkkkkkkkkk..."
+        };
+        String[] chosen = switch (stage) {
+            case 0 -> s0;
+            case 1 -> s1;
+            case 2 -> s2;
+            default -> s3;
+        };
+        return new PixelSprite(chosen, p);
     }
 
     private static PixelSprite buildBurningBushTile(Map<Character, Color> p, boolean alt) {

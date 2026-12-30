@@ -53,6 +53,7 @@ public final class TileMap {
     private record WindZone(TileType type, int minCol, int maxCol, int minRow, int maxRow) {}
 
     private static final int MAX_BUSH_STACK_HEIGHT = 5;
+    public static final double BUSH_REGROW_DURATION = 10.0;
     private static final Color WIND_CURL_OUTER = new Color(225, 250, 255, 130);
     private static final Color WIND_CURL_INNER = new Color(185, 240, 255, 80);
     private static final Color[] WIND_COLORS = new Color[16];
@@ -96,7 +97,9 @@ public final class TileMap {
     private int bossSpawnRow = -1;
 
     private final Map<Long, Double> burnTimers = new HashMap<>();
+    private final Map<Long, Double> bushRegrowTimers = new HashMap<>();
     private final List<int[]> recentFloodedCells = new ArrayList<>();
+    private final List<int[]> recentRegrownBushes = new ArrayList<>();
     private double waterFloodTimer;
     private double animTime;
 
@@ -644,7 +647,9 @@ public final class TileMap {
         if (col >= 0 && col < cols && row >= 0 && row < rows
                 && (grid[row][col] == TileType.AIR || grid[row][col] == TileType.BURNING_BUSH)) {
             grid[row][col] = TileType.BUSH;
-            burnTimers.remove(pack(col, row));
+            long key = pack(col, row);
+            burnTimers.remove(key);
+            bushRegrowTimers.remove(key);
             return true;
         }
         return false;
@@ -661,7 +666,9 @@ public final class TileMap {
                 continue;
             }
             grid[supportRow][c] = TileType.BUSH;
-            burnTimers.remove(pack(c, supportRow));
+            long supportKey = pack(c, supportRow);
+            burnTimers.remove(supportKey);
+            bushRegrowTimers.remove(supportKey);
             // Clear any stacked bushes grown above the base support row
             for (int r = supportRow - 1; r >= 0; r--) {
                 if (grid[r][c] == TileType.BUSH || grid[r][c] == TileType.BURNING_BUSH) {
@@ -865,10 +872,47 @@ public final class TileMap {
         return type.isSolid() || type.isOneWay() || (canWalkOnWater && type.isWater());
     }
 
+    /**
+     * Returns true iff tile (col, row) rests directly on solid/one-way ground (not another bush or air)
+     * and does NOT conceal an initial Light Pole (so burned ground bushes regrow after 10s without
+     * re-burying uncovered Light Poles or auto-regrowing stacked upper bushes!).
+     */
+    private boolean canRegrowGroundBushAt(int col, int row) {
+        if (col < 0 || col >= cols || row < 0 || row + 1 >= rows) {
+            return false;
+        }
+        TileType below = grid[row + 1][col];
+        boolean onGround = (below.isSolid() || below.isOneWay())
+            && below != TileType.BUSH
+            && below != TileType.BURNING_BUSH;
+        if (!onGround) {
+            return false;
+        }
+        for (LightPole pole : initialLightPoles) {
+            int pc = (int) Math.floor(pole.getCenterX() / TILE_SIZE);
+            int pr = (int) Math.floor(pole.getCenterY() / TILE_SIZE);
+            if (pc == col && pr == row) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Returns remaining regrow seconds (> 0) if a ground bush sprout is growing at (col, row), else 0. */
+    public double getBushRegrowRemaining(int col, int row) {
+        Double rem = bushRegrowTimers.get(pack(col, row));
+        return rem != null ? rem : 0.0;
+    }
+
     public void update(double dt) {
+        update(dt, -9999.0, -9999.0, 0.0, 0.0);
+    }
+
+    public void update(double dt, double heroX, double heroY, double heroW, double heroH) {
         animTime += dt;
 
-        // Burning bushes finish burning down into clear AIR after ~1.65s
+        // Burning bushes finish burning down into clear AIR after ~1.65s;
+        // if the bush was touching the ground (not stacked above another bush), start a 10s sprout regrow!
         if (!burnTimers.isEmpty()) {
             Iterator<Map.Entry<Long, Double>> it = burnTimers.entrySet().iterator();
             while (it.hasNext()) {
@@ -880,8 +924,44 @@ public final class TileMap {
                     int r = (int) key;
                     if (r >= 0 && r < rows && c >= 0 && c < cols && grid[r][c] == TileType.BURNING_BUSH) {
                         grid[r][c] = TileType.AIR;
+                        if (canRegrowGroundBushAt(c, r)) {
+                            bushRegrowTimers.put(key, BUSH_REGROW_DURATION);
+                        }
                     }
                     it.remove();
+                } else {
+                    entry.setValue(remaining);
+                }
+            }
+        }
+
+        // Ground-touching burned bushes sprout and regenerate into full BUSH blocks after 10 seconds!
+        if (!bushRegrowTimers.isEmpty()) {
+            Iterator<Map.Entry<Long, Double>> it = bushRegrowTimers.entrySet().iterator();
+            while (it.hasNext()) {
+                Map.Entry<Long, Double> entry = it.next();
+                long key = entry.getKey();
+                int c = (int) (key >> 32);
+                int r = (int) key;
+                if (r < 0 || r >= rows || c < 0 || c >= cols || grid[r][c] != TileType.AIR || !canRegrowGroundBushAt(c, r)) {
+                    it.remove();
+                    continue;
+                }
+                double remaining = entry.getValue() - dt;
+                if (remaining <= 0.0) {
+                    // Hold at final budding stage if the hero is standing inside the cell so they never get stuck!
+                    double tx = c * TILE_SIZE;
+                    double ty = r * TILE_SIZE;
+                    boolean heroOverlaps = heroW > 0 && heroH > 0
+                        && heroX + heroW > tx + 1.0 && heroX < tx + TILE_SIZE - 1.0
+                        && heroY + heroH > ty + 1.0 && heroY < ty + TILE_SIZE - 1.0;
+                    if (heroOverlaps) {
+                        entry.setValue(0.01);
+                    } else {
+                        grid[r][c] = TileType.BUSH;
+                        recentRegrownBushes.add(new int[]{c, r});
+                        it.remove();
+                    }
                 } else {
                     entry.setValue(remaining);
                 }
@@ -897,6 +977,16 @@ public final class TileMap {
             waterFloodTimer -= 0.075;
             stepWaterFlooding();
         }
+    }
+
+    /** Drains ground-bush cells that just finished regenerating so PlayingState can spawn leafy pop FX. */
+    public List<int[]> pollRegrownBushes() {
+        if (recentRegrownBushes.isEmpty()) {
+            return List.of();
+        }
+        List<int[]> out = new ArrayList<>(recentRegrownBushes);
+        recentRegrownBushes.clear();
+        return out;
     }
 
     /** Drains cells newly flooded with WATER on recent ticks so PlayingState can spawn splash FX. */
@@ -1012,6 +1102,26 @@ public final class TileMap {
                 } else if (tile == TileType.CAVE_BG) {
                     renderCaveBackdropTile(g, c, r, c * TILE_SIZE - camX, r * TILE_SIZE - camY);
                 }
+            }
+        }
+
+        // Render little growing sprouts where ground bushes are regenerating over 10 seconds!
+        if (!bushRegrowTimers.isEmpty()) {
+            for (Map.Entry<Long, Double> entry : bushRegrowTimers.entrySet()) {
+                long key = entry.getKey();
+                int c = (int) (key >> 32);
+                int r = (int) key;
+                if (c < startCol || c > endCol || r < startRow || r > endRow) {
+                    continue;
+                }
+                double progress = 1.0 - Math.max(0.0, Math.min(1.0, entry.getValue() / BUSH_REGROW_DURATION));
+                PixelSprite sprout = (progress < 0.25) ? sprites.tileBushSprout0
+                    : (progress < 0.50) ? sprites.tileBushSprout1
+                    : (progress < 0.75) ? sprites.tileBushSprout2
+                    : sprites.tileBushSprout3;
+                int sx = c * TILE_SIZE - camX;
+                int sy = r * TILE_SIZE - camY;
+                g.drawImage(sprout.image(), sx, sy, null);
             }
         }
 

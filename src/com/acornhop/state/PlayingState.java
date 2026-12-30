@@ -501,7 +501,16 @@ public final class PlayingState implements GameState {
         if (allyBossCooldown > 0) allyBossCooldown = Math.max(0, allyBossCooldown - dt);
 
         bg.update(dt);
-        tileMap.update(dt);
+        tileMap.update(dt, player.getX(), player.getY(), player.getWidth(), player.getHeight());
+        List<int[]> regrownBushes = tileMap.pollRegrownBushes();
+        if (!regrownBushes.isEmpty()) {
+            for (int[] cell : regrownBushes) {
+                double bx = cell[0] * TileMap.TILE_SIZE + 8.0;
+                double by = cell[1] * TileMap.TILE_SIZE + 8.0;
+                Particle.spawnLeaves(particles, rng, bx, by, 7);
+                Particle.spawnSparkles(particles, rng, bx, by, Palette.LEAF_EMERALD, 5);
+            }
+        }
         List<int[]> flooded = tileMap.pollFloodedCells();
         if (!flooded.isEmpty()) {
             ctx.sound().playWaterSplash();
